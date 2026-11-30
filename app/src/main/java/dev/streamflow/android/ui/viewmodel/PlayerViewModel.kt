@@ -411,6 +411,20 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun like() {
+        // Local UI feedback only – actual like requires OAuth which is out of scope
+        // Could be extended with YouTube Data API v3 in future
+    }
+
+    fun dislike() {
+        // Local UI feedback only
+    }
+
+    fun showDownloadDialog() {
+        // Show quality picker for download
+        _uiState.update { it.copy(showQualityDialog = true) }
+    }
+
     fun shareVideo(context: Context, videoId: String) {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"

@@ -4,7 +4,6 @@ import dev.streamflow.android.data.model.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.InfoItem
-import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.channel.ChannelInfo
@@ -13,17 +12,14 @@ import org.schabi.newpipe.extractor.comments.CommentsInfo
 import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
-import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.YoutubeService
-import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
-import java.util.Collections
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Direct YouTube Extractor Engine powered by NewPipeExtractor v0.27.1.
+ * Direct YouTube Extractor Engine powered by NewPipeExtractor.
  * Fetches streams, trending feeds, searches, comments, and channels directly
  * from YouTube without depending on any external Piped server.
  */
@@ -32,20 +28,58 @@ class DirectYouTubeExtractor @Inject constructor() {
 
     private val youtube: YoutubeService get() = ServiceList.YouTube
 
-    /**
-     * Fetch complete video streams, audio streams, HLS, DASH, subtitles, and chapters
-     * directly from YouTube.
-     */
+    // ─── Helpers ────────────────────────────────────────────────────────────
+
+    private fun StreamInfoItem.toStreamItem(): StreamItem = StreamItem(
+        url = url ?: "",
+        type = "stream",
+        title = name ?: "",
+        thumbnail = thumbnails.maxByOrNull { it.height }?.url ?: "",
+        uploaderName = uploaderName ?: "",
+        uploaderUrl = uploaderUrl ?: "",
+        uploaderAvatar = uploaderAvatars.firstOrNull()?.url,
+        uploaderVerified = isUploaderVerified,
+        duration = duration,
+        views = viewCount,
+        uploaded = textualUploadDate?.let { 0L } ?: 0L,
+        uploadedDate = textualUploadDate,
+        shortDescription = shortDescription,
+        isShort = duration in 1..60
+    )
+
+    private fun convertInfoItem(item: InfoItem): StreamItem? = when (item) {
+        is StreamInfoItem -> item.toStreamItem()
+        is ChannelInfoItem -> StreamItem(
+            url = item.url ?: "",
+            type = "channel",
+            title = item.name ?: "",
+            thumbnail = item.thumbnails.firstOrNull()?.url ?: "",
+            uploaderName = item.name ?: "",
+            uploaderUrl = item.url ?: "",
+            shortDescription = item.description
+        )
+        is PlaylistInfoItem -> StreamItem(
+            url = item.url ?: "",
+            type = "playlist",
+            title = item.name ?: "",
+            thumbnail = item.thumbnails.firstOrNull()?.url ?: "",
+            uploaderName = item.uploaderName ?: "",
+            uploaderUrl = item.uploaderUrl ?: ""
+        )
+        else -> null
+    }
+
+    // ─── Stream (Video) ──────────────────────────────────────────────────────
+
     suspend fun getStream(videoId: String): Result<StreamResponse> = withContext(Dispatchers.IO) {
         runCatching {
             val url = "https://www.youtube.com/watch?v=$videoId"
             val info = StreamInfo.getInfo(youtube, url)
 
-            // Convert video streams
             val videoStreams = info.videoStreams.map { vs ->
                 VideoStream(
                     url = vs.url ?: "",
-                    quality = vs.resolution ?: vs.quality ?: "",
+                    quality = vs.resolution ?: "",
                     mimeType = vs.format?.mimeType ?: "video/mp4",
                     codec = vs.codec ?: "",
                     videoOnly = vs.isVideoOnly,
@@ -56,11 +90,10 @@ class DirectYouTubeExtractor @Inject constructor() {
                 )
             }
 
-            // Convert video-only streams (for adaptive DASH/ExoPlayer multiplexing)
             val videoOnlyStreams = info.videoOnlyStreams.map { vs ->
                 VideoStream(
                     url = vs.url ?: "",
-                    quality = vs.resolution ?: vs.quality ?: "",
+                    quality = vs.resolution ?: "",
                     mimeType = vs.format?.mimeType ?: "video/mp4",
                     codec = vs.codec ?: "",
                     videoOnly = true,
@@ -71,53 +104,34 @@ class DirectYouTubeExtractor @Inject constructor() {
                 )
             }
 
-            // Convert audio streams
             val audioStreams = info.audioStreams.map { asStream ->
                 AudioStream(
                     url = asStream.url ?: "",
                     format = asStream.format?.name ?: "m4a",
-                    quality = asStream.quality ?: "${asStream.bitrate / 1000}kbps",
+                    quality = "${asStream.averageBitrate / 1000}kbps",
                     mimeType = asStream.format?.mimeType ?: "audio/mp4",
                     codec = asStream.codec ?: "",
-                    bitrate = asStream.bitrate
+                    bitrate = asStream.averageBitrate
                 )
             }
 
-            // Related streams
             val relatedItems = info.relatedStreams.mapNotNull { item ->
                 when (item) {
-                    is StreamInfoItem -> StreamItem(
-                        url = item.url ?: "",
-                        type = "stream",
-                        title = item.name ?: "",
-                        thumbnail = item.thumbnails.maxByOrNull { it.height }?.url ?: "",
-                        uploaderName = item.uploaderName ?: "",
-                        uploaderUrl = item.uploaderUrl ?: "",
-                        uploaderAvatar = item.uploaderAvatars.firstOrNull()?.url,
-                        uploaderVerified = item.isUploaderVerified,
-                        duration = item.duration,
-                        views = item.viewCount,
-                        uploaded = item.uploadDate?.date()?.timeInMillis?.let { it / 1000 } ?: 0L,
-                        uploadedDate = item.textualUploadDate,
-                        shortDescription = item.shortDescription,
-                        isShort = item.duration in 1..60
-                    )
+                    is StreamInfoItem -> item.toStreamItem()
                     else -> null
                 }
             }
 
-            // Subtitles
             val subtitles = info.subtitles.map { sub ->
                 Subtitle(
                     url = sub.url ?: "",
                     mimeType = sub.format?.mimeType ?: "text/vtt",
-                    name = sub.languageTag ?: sub.displayLanguageName ?: "",
+                    name = sub.displayLanguageName ?: sub.languageTag ?: "",
                     code = sub.languageTag ?: "",
                     autoGenerated = sub.isAutoGenerated
                 )
             }
 
-            // Chapters / Segments
             val chapters = info.streamSegments.map { seg ->
                 Chapter(
                     title = seg.title ?: "",
@@ -138,7 +152,7 @@ class DirectYouTubeExtractor @Inject constructor() {
                 duration = info.duration,
                 views = info.viewCount,
                 likes = info.likeCount,
-                dislikes = info.dislikeCount,
+                dislikes = -1L,
                 hls = info.hlsUrl,
                 dash = info.dashMpdUrl,
                 videoStreams = if (videoStreams.isNotEmpty()) videoStreams else videoOnlyStreams,
@@ -146,101 +160,76 @@ class DirectYouTubeExtractor @Inject constructor() {
                 relatedStreams = relatedItems,
                 chapters = chapters,
                 subtitles = subtitles,
-                livestream = info.streamType == StreamInfo.StreamType.LIVE_STREAM
+                livestream = info.streamType.name == "LIVE_STREAM",
+                proxyUrl = ""
             )
         }
     }
 
-    /**
-     * Get Trending / Kiosk videos directly from YouTube
-     */
-    suspend fun getTrending(): Result<List<StreamItem>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val kioskList = youtube.kioskList
-            val extractor = kioskList.defaultKioskExtractor
-            val kioskInfo = KioskInfo.getInfo(extractor)
-            kioskInfo.relatedItems.map { item ->
-                StreamItem(
-                    url = item.url ?: "",
-                    type = "stream",
-                    title = item.name ?: "",
-                    thumbnail = item.thumbnails.maxByOrNull { it.height }?.url ?: "",
-                    uploaderName = item.uploaderName ?: "",
-                    uploaderUrl = item.uploaderUrl ?: "",
-                    uploaderAvatar = item.uploaderAvatars.firstOrNull()?.url,
-                    uploaderVerified = item.isUploaderVerified,
-                    duration = item.duration,
-                    views = item.viewCount,
-                    uploaded = item.uploadDate?.date()?.timeInMillis?.let { it / 1000 } ?: 0L,
-                    uploadedDate = item.textualUploadDate,
-                    shortDescription = item.shortDescription,
-                    isShort = item.duration in 1..60
-                )
+    // ─── Trending Feed ──────────────────────────────────────────────────────
+
+    suspend fun getTrending(region: String = "SA"): Result<List<StreamItem>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val kioskList = youtube.kioskList
+                val kioskId = kioskList.defaultKioskId
+                val kiosk = KioskInfo.getInfo(youtube, kioskList.getListLinkHandlerFactoryByType(kioskId).fromId(kioskId).url)
+                kiosk.relatedItems.mapNotNull { item ->
+                    when (item) {
+                        is StreamInfoItem -> item.toStreamItem()
+                        else -> null
+                    }
+                }
             }
         }
-    }
 
-    /**
-     * Search YouTube directly
-     */
+    // ─── Search ─────────────────────────────────────────────────────────────
+
     suspend fun search(
         query: String,
-        filter: String = "all",
-        pageUrl: String? = null
+        filter: String = "videos"
     ): Result<SearchResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val filterParam = when (filter) {
-                "videos" -> YoutubeSearchQueryHandlerFactory.VIDEOS
-                "channels" -> YoutubeSearchQueryHandlerFactory.CHANNELS
-                "playlists" -> YoutubeSearchQueryHandlerFactory.PLAYLISTS
-                "music_songs" -> YoutubeSearchQueryHandlerFactory.MUSIC_SONGS
-                else -> YoutubeSearchQueryHandlerFactory.ALL
-            }
-
-            val searchInfo = if (pageUrl != null) {
-                val page = Page(pageUrl)
-                val more = SearchInfo.getMoreItems(youtube, youtube.getSearchExtractor(youtube.searchQHFactory.fromQuery(query, arrayOf(filterParam), "")), page)
-                val items = more.items.mapNotNull { convertInfoItem(it) }
-                return@runCatching SearchResult(
-                    items = items,
-                    nextpage = if (more.hasNextPage()) more.nextPage.url else null
-                )
-            } else {
-                val handler = youtube.searchQHFactory.fromQuery(query, arrayOf(filterParam), "")
-                val extractor = youtube.getSearchExtractor(handler)
-                SearchInfo.getInfo(extractor)
-            }
-
-            val items = searchInfo.relatedItems.mapNotNull { convertInfoItem(it) }
+            val contentFilter = listOf(filter)
+            val searchExtractor = youtube.getSearchExtractor(query, contentFilter, "")
+            searchExtractor.fetchPage()
+            val page = searchExtractor.initialPage
             SearchResult(
-                items = items,
-                nextpage = if (searchInfo.hasNextPage()) searchInfo.nextPage?.url else null,
-                suggestion = searchInfo.searchSuggestion,
-                corrected = searchInfo.isCorrectedSearch
+                items = page.items.mapNotNull { convertInfoItem(it) },
+                nextpage = page.nextPage?.url,
+                suggestion = searchExtractor.searchSuggestion,
+                corrected = searchExtractor.isCorrectedSearch
             )
         }
     }
 
-    /**
-     * Search suggestions directly from YouTube
-     */
-    suspend fun getSuggestions(query: String): Result<List<String>> = withContext(Dispatchers.IO) {
+    suspend fun searchNextPage(
+        query: String,
+        filter: String = "videos",
+        nextPageUrl: String
+    ): Result<SearchResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val extractor = youtube.suggestionExtractor
-            extractor?.suggestionList(query) ?: emptyList()
+            val contentFilter = listOf(filter)
+            val searchExtractor = youtube.getSearchExtractor(query, contentFilter, "")
+            searchExtractor.fetchPage()
+            val page = searchExtractor.getPage(Page(nextPageUrl))
+            SearchResult(
+                items = page.items.mapNotNull { convertInfoItem(it) },
+                nextpage = page.nextPage?.url,
+                suggestion = null,
+                corrected = false
+            )
         }
     }
 
-    /**
-     * Comments directly from YouTube
-     */
-    suspend fun getComments(videoId: String, nextPageUrl: String? = null): Result<CommentsResponse> = withContext(Dispatchers.IO) {
-        runCatching {
-            val videoUrl = "https://www.youtube.com/watch?v=$videoId"
-            val commentsInfo = if (nextPageUrl != null) {
-                val page = Page(nextPageUrl)
-                val more = CommentsInfo.getMoreItems(youtube, videoUrl, page)
-                val converted = more.items.map { c ->
+    // ─── Comments ───────────────────────────────────────────────────────────
+
+    suspend fun getComments(videoId: String): Result<CommentsResponse> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = "https://www.youtube.com/watch?v=$videoId"
+                val commentsInfo = CommentsInfo.getInfo(youtube, url)
+                val converted = commentsInfo.relatedItems.map { c ->
                     Comment(
                         author = c.uploaderName ?: "",
                         thumbnail = c.uploaderAvatars.firstOrNull()?.url ?: "",
@@ -254,44 +243,20 @@ class DirectYouTubeExtractor @Inject constructor() {
                         isUploaderVerified = c.isUploaderVerified
                     )
                 }
-                return@runCatching CommentsResponse(
+                CommentsResponse(
                     comments = converted,
-                    nextpage = if (more.hasNextPage()) more.nextPage.url else null,
-                    disabled = false
-                )
-            } else {
-                CommentsInfo.getInfo(youtube, videoUrl)
-            }
-
-            val converted = commentsInfo.relatedItems.map { c ->
-                Comment(
-                    author = c.uploaderName ?: "",
-                    thumbnail = c.uploaderAvatars.firstOrNull()?.url ?: "",
-                    commentId = c.commentId ?: "",
-                    commentText = c.commentText?.content ?: "",
-                    commentedTime = c.textualUploadDate ?: "",
-                    likeCount = c.likeCount.toLong(),
-                    replyCount = c.replyCount,
-                    isPinned = c.isPinned,
-                    isHearted = c.isHeartedByUploader,
-                    isUploaderVerified = c.isUploaderVerified
+                    nextpage = if (commentsInfo.hasNextPage()) commentsInfo.nextPage?.url else null,
+                    disabled = commentsInfo.isCommentsDisabled
                 )
             }
-
-            CommentsResponse(
-                comments = converted,
-                nextpage = if (commentsInfo.hasNextPage()) commentsInfo.nextPage?.url else null,
-                disabled = commentsInfo.isCommentsDisabled
-            )
         }
-    }
 
-    /**
-     * Channel info directly from YouTube
-     */
+    // ─── Channel ────────────────────────────────────────────────────────────
+
     suspend fun getChannel(channelId: String): Result<Channel> = withContext(Dispatchers.IO) {
         runCatching {
-            val channelUrl = if (channelId.startsWith("http")) channelId else "https://www.youtube.com/channel/$channelId"
+            val channelUrl = if (channelId.startsWith("http")) channelId
+            else "https://www.youtube.com/channel/$channelId"
             val channelInfo = ChannelInfo.getInfo(youtube, channelUrl)
             Channel(
                 id = channelId,
@@ -305,73 +270,37 @@ class DirectYouTubeExtractor @Inject constructor() {
         }
     }
 
-    /**
-     * Playlist info directly from YouTube
-     */
-    suspend fun getPlaylist(playlistId: String): Result<PlaylistResponse> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = if (playlistId.startsWith("http")) playlistId else "https://www.youtube.com/playlist?list=$playlistId"
-            val playlist = PlaylistInfo.getInfo(youtube, url)
-            val items = playlist.relatedItems.map { item ->
-                StreamItem(
-                    url = item.url ?: "",
-                    type = "stream",
-                    title = item.name ?: "",
-                    thumbnail = item.thumbnails.maxByOrNull { it.height }?.url ?: "",
-                    uploaderName = item.uploaderName ?: "",
-                    uploaderUrl = item.uploaderUrl ?: "",
-                    duration = item.duration,
-                    views = item.viewCount
+    // ─── Playlist ────────────────────────────────────────────────────────────
+
+    suspend fun getPlaylist(playlistId: String): Result<PlaylistResponse> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = if (playlistId.startsWith("http")) playlistId
+                else "https://www.youtube.com/playlist?list=$playlistId"
+                val playlist = PlaylistInfo.getInfo(youtube, url)
+                val items = playlist.relatedItems.map { item ->
+                    StreamItem(
+                        url = item.url ?: "",
+                        type = "stream",
+                        title = item.name ?: "",
+                        thumbnail = item.thumbnails.maxByOrNull { it.height }?.url ?: "",
+                        uploaderName = item.uploaderName ?: "",
+                        uploaderUrl = item.uploaderUrl ?: "",
+                        duration = item.duration,
+                        views = item.viewCount
+                    )
+                }
+                PlaylistResponse(
+                    name = playlist.name ?: "",
+                    thumbnailUrl = playlist.thumbnails.firstOrNull()?.url ?: "",
+                    bannerUrl = playlist.banners.firstOrNull()?.url,
+                    uploader = playlist.uploaderName ?: "",
+                    uploaderUrl = playlist.uploaderUrl ?: "",
+                    uploaderAvatar = playlist.uploaderAvatars.firstOrNull()?.url,
+                    videos = playlist.streamCount.toLong(),
+                    relatedStreams = items,
+                    nextpage = if (playlist.hasNextPage()) playlist.nextPage?.url else null
                 )
             }
-            PlaylistResponse(
-                name = playlist.name ?: "",
-                thumbnailUrl = playlist.thumbnails.firstOrNull()?.url ?: "",
-                bannerUrl = playlist.banners.firstOrNull()?.url,
-                uploader = playlist.uploaderName ?: "",
-                uploaderUrl = playlist.uploaderUrl ?: "",
-                uploaderAvatar = playlist.uploaderAvatars.firstOrNull()?.url,
-                videos = playlist.streamCount,
-                relatedStreams = items,
-                nextpage = if (playlist.hasNextPage()) playlist.nextPage?.url else null
-            )
         }
-    }
-
-    private fun convertInfoItem(item: InfoItem): StreamItem? = when (item) {
-        is StreamInfoItem -> StreamItem(
-            url = item.url ?: "",
-            type = "stream",
-            title = item.name ?: "",
-            thumbnail = item.thumbnails.maxByOrNull { it.height }?.url ?: "",
-            uploaderName = item.uploaderName ?: "",
-            uploaderUrl = item.uploaderUrl ?: "",
-            uploaderAvatar = item.uploaderAvatars.firstOrNull()?.url,
-            uploaderVerified = item.isUploaderVerified,
-            duration = item.duration,
-            views = item.viewCount,
-            uploaded = item.uploadDate?.date()?.timeInMillis?.let { it / 1000 } ?: 0L,
-            uploadedDate = item.textualUploadDate,
-            shortDescription = item.shortDescription,
-            isShort = item.duration in 1..60
-        )
-        is ChannelInfoItem -> StreamItem(
-            url = item.url ?: "",
-            type = "channel",
-            title = item.name ?: "",
-            thumbnail = item.thumbnails.firstOrNull()?.url ?: "",
-            uploaderName = item.name ?: "",
-            uploaderUrl = item.url ?: "",
-            shortDescription = item.description
-        )
-        is PlaylistInfoItem -> StreamItem(
-            url = item.url ?: "",
-            type = "playlist",
-            title = item.name ?: "",
-            thumbnail = item.thumbnails.firstOrNull()?.url ?: "",
-            uploaderName = item.uploaderName ?: "",
-            uploaderUrl = item.uploaderUrl ?: ""
-        )
-        else -> null
-    }
 }
