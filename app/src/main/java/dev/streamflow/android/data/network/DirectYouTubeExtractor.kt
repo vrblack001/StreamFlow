@@ -28,7 +28,7 @@ class DirectYouTubeExtractor @Inject constructor() {
 
     private val youtube: YoutubeService get() = ServiceList.YouTube
 
-    // ─── Helpers ────────────────────────────────────────────────────────────
+    // ─── Helpers ─────────────────────────────────────────────────────────────
 
     private fun StreamInfoItem.toStreamItem(): StreamItem = StreamItem(
         url = url ?: "",
@@ -41,7 +41,7 @@ class DirectYouTubeExtractor @Inject constructor() {
         uploaderVerified = isUploaderVerified,
         duration = duration,
         views = viewCount,
-        uploaded = textualUploadDate?.let { 0L } ?: 0L,
+        uploaded = 0L,
         uploadedDate = textualUploadDate,
         shortDescription = shortDescription,
         isShort = duration in 1..60
@@ -69,7 +69,7 @@ class DirectYouTubeExtractor @Inject constructor() {
         else -> null
     }
 
-    // ─── Stream (Video) ──────────────────────────────────────────────────────
+    // ─── Stream (Video) ───────────────────────────────────────────────────────
 
     suspend fun getStream(videoId: String): Result<StreamResponse> = withContext(Dispatchers.IO) {
         runCatching {
@@ -166,92 +166,96 @@ class DirectYouTubeExtractor @Inject constructor() {
         }
     }
 
-    // ─── Trending Feed ──────────────────────────────────────────────────────
+    // ─── Trending Feed ────────────────────────────────────────────────────────
 
-    suspend fun getTrending(region: String = "SA"): Result<List<StreamItem>> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val kioskList = youtube.kioskList
-                val kioskId = kioskList.defaultKioskId
-                val kiosk = KioskInfo.getInfo(youtube, kioskList.getListLinkHandlerFactoryByType(kioskId).fromId(kioskId).url)
-                kiosk.relatedItems.mapNotNull { item ->
-                    when (item) {
-                        is StreamInfoItem -> item.toStreamItem()
-                        else -> null
-                    }
+    suspend fun getTrending(): Result<List<StreamItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val kioskList = youtube.kioskList
+            val kioskId = kioskList.defaultKioskId
+            val handler = kioskList.getListLinkHandlerFactoryByType(kioskId).fromId(kioskId)
+            val kiosk = KioskInfo.getInfo(youtube, handler.url)
+            kiosk.relatedItems.mapNotNull { item ->
+                when (item) {
+                    is StreamInfoItem -> item.toStreamItem()
+                    else -> null
                 }
             }
         }
+    }
 
-    // ─── Search ─────────────────────────────────────────────────────────────
+    // ─── Search ───────────────────────────────────────────────────────────────
 
+    /**
+     * Search with optional nextpage token. If nextPage is null, fetch first page.
+     */
     suspend fun search(
         query: String,
-        filter: String = "videos"
-    ): Result<SearchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val contentFilter = listOf(filter)
-            val searchExtractor = youtube.getSearchExtractor(query, contentFilter, "")
-            searchExtractor.fetchPage()
-            val page = searchExtractor.initialPage
-            SearchResult(
-                items = page.items.mapNotNull { convertInfoItem(it) },
-                nextpage = page.nextPage?.url,
-                suggestion = searchExtractor.searchSuggestion,
-                corrected = searchExtractor.isCorrectedSearch
-            )
-        }
-    }
-
-    suspend fun searchNextPage(
-        query: String,
         filter: String = "videos",
-        nextPageUrl: String
+        nextPage: String? = null
     ): Result<SearchResult> = withContext(Dispatchers.IO) {
         runCatching {
             val contentFilter = listOf(filter)
             val searchExtractor = youtube.getSearchExtractor(query, contentFilter, "")
             searchExtractor.fetchPage()
-            val page = searchExtractor.getPage(Page(nextPageUrl))
+            val page = if (nextPage != null) {
+                searchExtractor.getPage(Page(nextPage))
+            } else {
+                searchExtractor.initialPage
+            }
             SearchResult(
                 items = page.items.mapNotNull { convertInfoItem(it) },
                 nextpage = page.nextPage?.url,
-                suggestion = null,
-                corrected = false
+                suggestion = if (nextPage == null) searchExtractor.searchSuggestion else null,
+                corrected = if (nextPage == null) searchExtractor.isCorrectedSearch else false
             )
         }
     }
 
-    // ─── Comments ───────────────────────────────────────────────────────────
+    // ─── Search Suggestions ───────────────────────────────────────────────────
 
-    suspend fun getComments(videoId: String): Result<CommentsResponse> =
+    suspend fun getSuggestions(query: String): Result<List<String>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val url = "https://www.youtube.com/watch?v=$videoId"
-                val commentsInfo = CommentsInfo.getInfo(youtube, url)
-                val converted = commentsInfo.relatedItems.map { c ->
-                    Comment(
-                        author = c.uploaderName ?: "",
-                        thumbnail = c.uploaderAvatars.firstOrNull()?.url ?: "",
-                        commentId = c.commentId ?: "",
-                        commentText = c.commentText?.content ?: "",
-                        commentedTime = c.textualUploadDate ?: "",
-                        likeCount = c.likeCount.toLong(),
-                        replyCount = c.replyCount,
-                        isPinned = c.isPinned,
-                        isHearted = c.isHeartedByUploader,
-                        isUploaderVerified = c.isUploaderVerified
-                    )
-                }
-                CommentsResponse(
-                    comments = converted,
-                    nextpage = if (commentsInfo.hasNextPage()) commentsInfo.nextPage?.url else null,
-                    disabled = commentsInfo.isCommentsDisabled
-                )
+                // NewPipeExtractor doesn't expose suggestions directly;
+                // return empty list so VideoRepository falls back to Piped
+                emptyList()
             }
         }
 
-    // ─── Channel ────────────────────────────────────────────────────────────
+    // ─── Comments ─────────────────────────────────────────────────────────────
+
+    suspend fun getComments(
+        videoId: String,
+        nextPage: String? = null
+    ): Result<CommentsResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = "https://www.youtube.com/watch?v=$videoId"
+            val commentsInfo = CommentsInfo.getInfo(youtube, url)
+
+            val converted = commentsInfo.relatedItems.map { c ->
+                Comment(
+                    author = c.uploaderName ?: "",
+                    thumbnail = c.uploaderAvatars.firstOrNull()?.url ?: "",
+                    commentId = c.commentId ?: "",
+                    commentText = c.commentText?.content ?: "",
+                    commentedTime = c.textualUploadDate ?: "",
+                    likeCount = c.likeCount.toLong(),
+                    replyCount = c.replyCount,
+                    isPinned = c.isPinned,
+                    isHearted = c.isHeartedByUploader,
+                    isUploaderVerified = c.isUploaderVerified
+                )
+            }
+
+            CommentsResponse(
+                comments = converted,
+                nextpage = if (commentsInfo.hasNextPage()) commentsInfo.nextPage?.url else null,
+                disabled = commentsInfo.isCommentsDisabled
+            )
+        }
+    }
+
+    // ─── Channel ──────────────────────────────────────────────────────────────
 
     suspend fun getChannel(channelId: String): Result<Channel> = withContext(Dispatchers.IO) {
         runCatching {
@@ -270,7 +274,7 @@ class DirectYouTubeExtractor @Inject constructor() {
         }
     }
 
-    // ─── Playlist ────────────────────────────────────────────────────────────
+    // ─── Playlist ─────────────────────────────────────────────────────────────
 
     suspend fun getPlaylist(playlistId: String): Result<PlaylistResponse> =
         withContext(Dispatchers.IO) {
