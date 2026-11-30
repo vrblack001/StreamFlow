@@ -27,10 +27,14 @@
 -dontwarn androidx.media3.**
 
 # NewPipeExtractor
--keep class org.schabi.newpipe.extractor.** { *; }
--dontwarn org.schabi.newpipe.extractor.**
+-keep class org.schabi.newpipe.** { *; }
+-dontwarn org.schabi.newpipe.**
 -keep class com.grack.nanojson.** { *; }
 -dontwarn com.grack.nanojson.**
+-keep class org.mozilla.javascript.** { *; }
+-dontwarn org.mozilla.javascript.**
+-keep class org.jsoup.** { *; }
+-dontwarn org.jsoup.**
 
 # OkHttp / Okio
 -dontwarn okhttp3.**

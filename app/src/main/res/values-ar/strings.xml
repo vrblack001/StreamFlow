@@ -1,6 +1,7 @@
 <resources>
     <!-- اسم التطبيق -->
     <string name="app_name">مسلم توب</string>
+    <string name="app_tagline">السلام عليكم • مشاهدة نافعة بلا إعلانات</string>
 
     <!-- التنقل -->
     <string name="nav_home">الرئيسية</string>
@@ -15,67 +16,127 @@
     <string name="retry">إعادة المحاولة</string>
     <string name="clear">مسح</string>
     <string name="cancel">إلغاء</string>
-    <string name="save">حفظ الإعدادات</string>
+    <string name="save">حفظ</string>
+    <string name="save_settings">حفظ الإعدادات</string>
+    <string name="settings_saved">تم حفظ الإعدادات بنجاح</string>
     <string name="ok">موافق</string>
     <string name="close">إغلاق</string>
     <string name="load_more">تحميل المزيد</string>
-    <string name="search_placeholder">ابحث عن مقاطع، قنوات، دروس، تلاوات…</string>
+    <string name="search_placeholder">ابحث عن قرآن، دروس، مقاطع، قنوات…</string>
+    <string name="create">إنشاء</string>
+    <string name="delete">حذف</string>
 
-    <!-- الفيديو -->
+    <!-- الفيديو والمشغل -->
     <string name="views">مشاهدة</string>
     <string name="subscribe">اشتراك</string>
-    <string name="unsubscribe">مشترك</string>
-    <string name="related">مقاطع ذات صلة</string>
+    <string name="subscribed">مشترك ✓</string>
+    <string name="unsubscribe">إلغاء الاشتراك</string>
+    <string name="related">ذات صلة</string>
     <string name="comments">التعليقات</string>
     <string name="chapters">الفصول</string>
+    <string name="share">مشاركة</string>
+    <string name="download">تحميل</string>
+    <string name="save_to_playlist">حفظ</string>
+    <string name="like">أعجبني</string>
+    <string name="dislike">لم يعجبني</string>
+    <string name="quality">الجودة</string>
+    <string name="speed">السرعة</string>
+    <string name="brightness">السطوع</string>
+    <string name="volume">الصوت</string>
+    <string name="skip">تخطي</string>
+    <string name="download_started">بدأ التحميل</string>
+    <string name="download_failed">فشل التحميل</string>
+    <string name="choose_quality">اختر الجودة</string>
+    <string name="audio_only">صوت فقط (M4A)</string>
+    <string name="add_to_playlist">إضافة إلى قائمة تشغيل</string>
+    <string name="new_playlist">قائمة تشغيل جديدة</string>
+    <string name="playlist_name">اسم القائمة</string>
+    <string name="added_to_playlist">تمت الإضافة إلى القائمة</string>
+    <string name="no_comments">لا توجد تعليقات</string>
+    <string name="no_chapters">لا توجد فصول لهذا الفيديو</string>
+    <string name="swipe_hint">اسحب يميناً أو يساراً للتبديل بين التبويبات</string>
 
-    <!-- الفئات / التصفية الإسلامية والعامة -->
-    <string name="all">الكل</string>
-    <string name="quran">قرآن كريم</string>
-    <string name="lectures">محاضرات ودروس</string>
-    <string name="nasheed">أناشيد</string>
-    <string name="news">أخبار</string>
-    <string name="education">تعليم وثقافة</string>
+    <!-- التصنيفات الإسلامية والعامة -->
+    <string name="cat_all">الكل</string>
+    <string name="cat_quran">القرآن الكريم</string>
+    <string name="cat_lectures">دروس ومحاضرات</string>
+    <string name="cat_nasheed">أناشيد</string>
+    <string name="cat_seerah">السيرة والتاريخ</string>
+    <string name="cat_podcast">بودكاست</string>
+    <string name="cat_tech">علم وتقنية</string>
+    <string name="cat_docs">وثائقيات</string>
+
+    <!-- تصفية البحث -->
     <string name="filter_all">الكل</string>
     <string name="filter_videos">مقاطع</string>
     <string name="filter_channels">قنوات</string>
     <string name="filter_playlists">قوائم تشغيل</string>
     <string name="filter_music">صوتيات</string>
 
+    <!-- المكتبة والاشتراكات والسجل والتحميلات -->
+    <string name="watch_history">سجل المشاهدة</string>
+    <string name="playlists">قوائم التشغيل</string>
+    <string name="downloads">التحميلات</string>
+    <string name="no_history">سجل المشاهدة فارغ</string>
+    <string name="no_downloads">لا توجد تحميلات بعد</string>
+    <string name="no_playlists">لا توجد قوائم تشغيل بعد</string>
+    <string name="no_subscriptions">لا توجد قنوات مشتركة بعد.\nاشترك في أي قناة لتظهر أحدث مقاطعها هنا تلقائياً.</string>
+    <string name="subscribed_channels">القنوات المشترك بها</string>
+    <string name="latest_from_subs">أحدث المقاطع</string>
+    <string name="recent_searches">عمليات البحث الأخيرة</string>
+    <string name="history_cleared">تم مسح السجل</string>
+
     <!-- الإعدادات -->
-    <string name="settings_engine">محرك جلب وبث الفيديو</string>
-    <string name="settings_direct_youtube">الجلب المباشر من يوتيوب (Direct YouTube)</string>
-    <string name="settings_direct_youtube_desc">استخراج روابط البث مباشرة من يوتيوب دون الاعتماد على خوادم وسيطة خارجية</string>
-    <string name="settings_network">الشبكة وخوادم Piped</string>
-    <string name="settings_piped_instance">رابط خادم Piped الوسيط</string>
+    <string name="settings_source">مصدر الفيديوهات (المحرك)</string>
+    <string name="settings_source_mode">طريقة جلب المقاطع</string>
+    <string name="source_direct">مباشرة من يوتيوب (موصى به)</string>
+    <string name="source_direct_desc">يجلب الفيديوهات والبث مباشرة من يوتيوب دون الاعتماد على خوادم Piped</string>
+    <string name="source_auto">تلقائي (يوتيوب مباشر + Piped احتياطي)</string>
+    <string name="source_auto_desc">يحاول من يوتيوب مباشرة أولاً وينتقل لخادم Piped عند الحاجة</string>
+    <string name="source_piped">عبر خادم Piped فقط</string>
+    <string name="source_piped_desc">يمرر الطلبات عبر خادم Piped للخصوصية</string>
+
+    <string name="settings_network">شبكة Piped</string>
+    <string name="settings_piped_instance">رابط خادم Piped</string>
     <string name="settings_piped_hint">https://pipedapi.kavin.rocks/</string>
+    <string name="settings_piped_presets">خوادم Piped جاهزة</string>
     <string name="settings_disable_proxy">تعطيل وكيل Piped</string>
-    <string name="settings_disable_proxy_desc">بث الفيديو المباشر في حال بطء أو توقف الخادم</string>
+    <string name="settings_disable_proxy_desc">بث الفيديو مباشرةً (أسرع ويحل مشاكل التقطيع)</string>
+
     <string name="settings_playback">التشغيل والإيماءات</string>
-    <string name="settings_gestures">تفعيل إيماءات التمرير (السطوع / الصوت / التقديم)</string>
-    <string name="settings_gestures_desc">اسحب على اليمين للصوت، وعلى اليسار لسطوع الشاشة، ونقر مزدوج للتقديم 10 ثوانٍ</string>
     <string name="settings_quality">الجودة الافتراضية</string>
     <string name="settings_autoplay">التشغيل التلقائي</string>
     <string name="settings_autoplay_desc">تشغيل الفيديو التالي تلقائياً</string>
     <string name="settings_background">التشغيل في الخلفية</string>
+    <string name="settings_background_desc">استمرار تشغيل الصوت عند الخروج من التطبيق</string>
     <string name="settings_pip">صورة داخل صورة (PiP)</string>
-    <string name="settings_enhancements">الإضافات والتحسينات</string>
+    <string name="settings_pip_desc">نافذة مصغرة عائمة عند العودة للشاشة الرئيسية</string>
+    <string name="settings_gestures">إيماءات مشغّل الفيديو</string>
+    <string name="settings_gestures_desc">السطوع (يسار)، الصوت (يمين)، التقديم والتأخير (أفقي)، نقر مزدوج ±10 ثوانٍ</string>
+
+    <string name="settings_enhancements">الإضافات الذكية</string>
     <string name="settings_sponsorblock">SponsorBlock</string>
-    <string name="settings_sponsorblock_desc">تخطي المقاطع الإعلانية والترويجية تلقائياً</string>
+    <string name="settings_sponsorblock_desc">تخطي المقاطع الإعلانية تلقائياً</string>
     <string name="settings_ryd">Return YouTube Dislike</string>
     <string name="settings_ryd_desc">إظهار عدد عدم الإعجاب</string>
     <string name="settings_dearrow">DeArrow</string>
-    <string name="settings_dearrow_desc">إزالة العناوين والصور المضللة واستبدالها بعناوين نقية</string>
-    <string name="settings_appearance">المظهر والسمة</string>
-    <string name="settings_theme">سمة الواجهة (إسلامية / داكنة / فاتحة)</string>
-    <string name="settings_dynamic_color">الألوان الديناميكية</string>
-    <string name="settings_language">اللغة</string>
-    <string name="settings_region">المنطقة</string>
-    <string name="settings_saved_toast">تم حفظ جميع الإعدادات بنجاح</string>
+    <string name="settings_dearrow_desc">استبدال العناوين المبالغ فيها بعناوين واضحة</string>
 
-    <!-- الأخطاء -->
-    <string name="error_network">لا يوجد اتصال بالإنترنت</string>
-    <string name="error_piped">الخادم الوسيط غير متوفر، ينصح بتفعيل الجلب المباشر من يوتيوب في الإعدادات</string>
-    <string name="error_rate_limit">يوتيوب يحد من الطلبات، يرجى التبديل للجلب المباشر أو الانتظار قليلاً</string>
-    <string name="error_playback">تعذر تشغيل المقطع، جاري إعادة توليد رابط البث المباشر...</string>
+    <string name="settings_appearance">المظهر واللغة</string>
+    <string name="settings_theme">نمط السمة</string>
+    <string name="theme_system">حسب النظام</string>
+    <string name="theme_dark">ليلي إسلامي (زمردي)</string>
+    <string name="theme_light">نهاري إسلامي (عاجي)</string>
+    <string name="settings_dynamic_color">الألوان الديناميكية (Material You)</string>
+    <string name="settings_dynamic_color_desc">استخدام ألوان الخلفية بدلاً من السمة الإسلامية الخضراء والذهبية</string>
+    <string name="settings_language">لغة التطبيق</string>
+    <string name="lang_system">لغة النظام</string>
+    <string name="lang_ar">العربية</string>
+    <string name="lang_en">English</string>
+    <string name="settings_region">منطقة المحتوى</string>
+
+    <!-- البيانات والتخزين -->
+    <string name="settings_storage">البيانات والتخزين</string>
+    <string name="clear_watch_history">مسح سجل المشاهدة</string>
+    <string name="clear_search_history">مسح سجل البحث</string>
 </resources>

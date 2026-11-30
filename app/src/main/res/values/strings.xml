@@ -1,6 +1,7 @@
 <resources>
-    <!-- App name -->
+    <!-- App Name -->
     <string name="app_name">MuslimTube</string>
+    <string name="app_tagline">Assalamu Alaikum • Pure Ad-Free Viewing</string>
 
     <!-- Navigation -->
     <string name="nav_home">Home</string>
@@ -16,66 +17,125 @@
     <string name="clear">Clear</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
+    <string name="save_settings">Save Settings</string>
+    <string name="settings_saved">Settings saved successfully</string>
     <string name="ok">OK</string>
     <string name="close">Close</string>
     <string name="load_more">Load More</string>
-    <string name="search_placeholder">Search videos, channels…</string>
+    <string name="search_placeholder">Search videos, Quran, lectures, channels…</string>
+    <string name="create">Create</string>
+    <string name="delete">Delete</string>
 
-    <!-- Video -->
+    <!-- Video & Player -->
     <string name="views">views</string>
     <string name="subscribe">Subscribe</string>
-    <string name="unsubscribe">Subscribed</string>
+    <string name="subscribed">Subscribed</string>
+    <string name="unsubscribe">Unsubscribe</string>
     <string name="related">Related</string>
     <string name="comments">Comments</string>
     <string name="chapters">Chapters</string>
+    <string name="share">Share</string>
+    <string name="download">Download</string>
+    <string name="save_to_playlist">Save</string>
+    <string name="like">Like</string>
+    <string name="dislike">Dislike</string>
+    <string name="quality">Quality</string>
+    <string name="speed">Speed</string>
+    <string name="brightness">Brightness</string>
+    <string name="volume">Volume</string>
+    <string name="skip">Skip</string>
+    <string name="download_started">Download started</string>
+    <string name="download_failed">Download failed</string>
+    <string name="choose_quality">Choose Quality</string>
+    <string name="audio_only">Audio Only (M4A)</string>
+    <string name="add_to_playlist">Add to Playlist</string>
+    <string name="new_playlist">New Playlist</string>
+    <string name="playlist_name">Playlist Name</string>
+    <string name="added_to_playlist">Added to playlist</string>
+    <string name="no_comments">No comments available</string>
+    <string name="no_chapters">No chapters in this video</string>
+    <string name="swipe_hint">Swipe left or right to switch tabs</string>
 
-    <!-- Categories / Filters -->
-    <string name="all">All</string>
-    <string name="quran">Quran</string>
-    <string name="lectures">Lectures</string>
-    <string name="nasheed">Nasheed</string>
-    <string name="news">News</string>
-    <string name="education">Education</string>
+    <!-- Categories (Islamic + General) -->
+    <string name="cat_all">All</string>
+    <string name="cat_quran">Quran</string>
+    <string name="cat_lectures">Lectures</string>
+    <string name="cat_nasheed">Nasheed</string>
+    <string name="cat_seerah">Seerah &amp; History</string>
+    <string name="cat_podcast">Podcasts</string>
+    <string name="cat_tech">Science &amp; Tech</string>
+    <string name="cat_docs">Documentaries</string>
+
+    <!-- Search Filters -->
     <string name="filter_all">All</string>
     <string name="filter_videos">Videos</string>
     <string name="filter_channels">Channels</string>
     <string name="filter_playlists">Playlists</string>
     <string name="filter_music">Audio</string>
 
+    <!-- Library / Subscriptions / History / Downloads -->
+    <string name="watch_history">Watch History</string>
+    <string name="playlists">Playlists</string>
+    <string name="downloads">Downloads</string>
+    <string name="no_history">No watch history yet</string>
+    <string name="no_downloads">No downloads yet</string>
+    <string name="no_playlists">No playlists yet</string>
+    <string name="no_subscriptions">No subscribed channels yet.\nSubscribe to any channel and its latest videos will appear here.</string>
+    <string name="subscribed_channels">Subscribed Channels</string>
+    <string name="latest_from_subs">Latest Videos</string>
+    <string name="recent_searches">Recent Searches</string>
+    <string name="history_cleared">History cleared</string>
+
     <!-- Settings -->
-    <string name="settings_engine">Streaming Source Engine</string>
-    <string name="settings_direct_youtube">Direct YouTube Extraction (NewPipe)</string>
-    <string name="settings_direct_youtube_desc">Fetch video streams directly from YouTube without third-party proxies</string>
-    <string name="settings_network">Network &amp; Piped Proxy</string>
+    <string name="settings_source">Video Source (Engine)</string>
+    <string name="settings_source_mode">Extraction Source</string>
+    <string name="source_direct">Direct from YouTube (Recommended)</string>
+    <string name="source_direct_desc">Fetches videos directly from YouTube without relying on Piped servers</string>
+    <string name="source_auto">Auto (Direct YouTube + Piped Fallback)</string>
+    <string name="source_auto_desc">Uses direct YouTube first and falls back to Piped if needed</string>
+    <string name="source_piped">Piped Server Only</string>
+    <string name="source_piped_desc">Routes requests through a Piped privacy proxy instance</string>
+
+    <string name="settings_network">Piped Network</string>
     <string name="settings_piped_instance">Piped Instance URL</string>
     <string name="settings_piped_hint">https://pipedapi.kavin.rocks/</string>
+    <string name="settings_piped_presets">Quick Instance Presets</string>
     <string name="settings_disable_proxy">Disable Piped Proxy</string>
-    <string name="settings_disable_proxy_desc">Stream directly if Piped server is overloaded</string>
+    <string name="settings_disable_proxy_desc">Stream media directly (faster, fixes buffering)</string>
+
     <string name="settings_playback">Playback &amp; Gestures</string>
-    <string name="settings_gestures">Swipe Gestures (Brightness / Volume / Seek)</string>
-    <string name="settings_gestures_desc">Slide vertically for volume/brightness, double tap to seek 10s</string>
     <string name="settings_quality">Default Quality</string>
     <string name="settings_autoplay">Autoplay</string>
     <string name="settings_autoplay_desc">Automatically play next video</string>
     <string name="settings_background">Background Playback</string>
-    <string name="settings_pip">Picture in Picture</string>
+    <string name="settings_background_desc">Keep playing audio when leaving the app</string>
+    <string name="settings_pip">Picture in Picture (PiP)</string>
+    <string name="settings_pip_desc">Floating mini player when pressing Home</string>
+    <string name="settings_gestures">Player Swipe Gestures</string>
+    <string name="settings_gestures_desc">Brightness (left), Volume (right), Seek (horizontal), Double-tap ±10s</string>
+
     <string name="settings_enhancements">Enhancements</string>
     <string name="settings_sponsorblock">SponsorBlock</string>
     <string name="settings_sponsorblock_desc">Skip sponsored segments automatically</string>
     <string name="settings_ryd">Return YouTube Dislike</string>
     <string name="settings_ryd_desc">Show dislike count on videos</string>
     <string name="settings_dearrow">DeArrow</string>
-    <string name="settings_dearrow_desc">Clean clickbait titles and thumbnails</string>
-    <string name="settings_appearance">Appearance</string>
-    <string name="settings_theme">Theme</string>
-    <string name="settings_dynamic_color">Dynamic Colors</string>
-    <string name="settings_language">Language</string>
-    <string name="settings_region">Region</string>
-    <string name="settings_saved_toast">Settings saved successfully</string>
+    <string name="settings_dearrow_desc">Replace clickbait titles with clean titles</string>
 
-    <!-- Errors -->
-    <string name="error_network">No internet connection</string>
-    <string name="error_piped">Piped instance unavailable. Direct YouTube engine recommended.</string>
-    <string name="error_rate_limit">YouTube rate-limited. Switch to direct extraction or wait a moment.</string>
-    <string name="error_playback">Playback failed. Stream URL may have expired, refreshing...</string>
+    <string name="settings_appearance">Appearance &amp; Language</string>
+    <string name="settings_theme">Theme Mode</string>
+    <string name="theme_system">System Default</string>
+    <string name="theme_dark">Islamic Dark (Emerald)</string>
+    <string name="theme_light">Islamic Light (Ivory)</string>
+    <string name="settings_dynamic_color">Dynamic Color (Material You)</string>
+    <string name="settings_dynamic_color_desc">Use wallpaper colors instead of Emerald &amp; Gold</string>
+    <string name="settings_language">App Language</string>
+    <string name="lang_system">System</string>
+    <string name="lang_ar">العربية</string>
+    <string name="lang_en">English</string>
+    <string name="settings_region">Content Region</string>
+
+    <string name="settings_storage">Data &amp; Storage</string>
+    <string name="clear_watch_history">Clear Watch History</string>
+    <string name="clear_search_history">Clear Search History</string>
 </resources>

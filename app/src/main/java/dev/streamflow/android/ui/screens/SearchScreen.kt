@@ -1,5 +1,6 @@
 package dev.streamflow.android.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.KeyboardActions
@@ -87,10 +88,10 @@ fun SearchScreen(
             // Filter chips
             var selectedFilter by remember { mutableStateOf("all") }
             val filters = mapOf(
-                "all"      to stringResource(R.string.filter_all),
-                "videos"   to stringResource(R.string.filter_videos),
-                "channels" to stringResource(R.string.filter_channels),
-                "playlists" to stringResource(R.string.filter_playlists),
+                "all"         to stringResource(R.string.filter_all),
+                "videos"      to stringResource(R.string.filter_videos),
+                "channels"    to stringResource(R.string.filter_channels),
+                "playlists"   to stringResource(R.string.filter_playlists),
                 "music_songs" to stringResource(R.string.filter_music)
             )
             LazyRow(
@@ -119,7 +120,13 @@ fun SearchScreen(
                                 leadingContent = {
                                     Icon(Icons.Default.Search, contentDescription = null)
                                 },
-                                modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        query = suggestion
+                                        focusManager.clearFocus()
+                                        viewModel.search(suggestion, filter = selectedFilter)
+                                    }
                                     .padding(horizontal = 8.dp)
                             )
                             HorizontalDivider()
@@ -133,7 +140,7 @@ fun SearchScreen(
                 )
                 uiState.results.isNotEmpty() -> {
                     LazyColumn {
-                        items(uiState.results, key = { it.videoId }) { video ->
+                        items(uiState.results, key = { it.videoId + it.url }) { video ->
                             VideoCard(
                                 item = video,
                                 onClick = { navController.navigate(Screen.Player.createRoute(video.videoId)) },
@@ -144,7 +151,7 @@ fun SearchScreen(
                             )
                         }
 
-                        // Pagination: load next page
+                        // Pagination
                         if (uiState.nextpage != null) {
                             item {
                                 Box(
@@ -166,10 +173,13 @@ fun SearchScreen(
                     }
                 }
                 query.isBlank() -> {
-                    // Show search history
                     SearchHistorySection(
                         history = uiState.searchHistory,
-                        onItemClick = { q -> query = q; viewModel.search(q) },
+                        onItemClick = { q ->
+                            query = q
+                            focusManager.clearFocus()
+                            viewModel.search(q, filter = selectedFilter)
+                        },
                         onClearHistory = { viewModel.clearHistory() }
                     )
                 }
@@ -177,5 +187,7 @@ fun SearchScreen(
         }
     }
 
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    LaunchedEffect(Unit) {
+        if (initialQuery.isBlank()) focusRequester.requestFocus()
+    }
 }

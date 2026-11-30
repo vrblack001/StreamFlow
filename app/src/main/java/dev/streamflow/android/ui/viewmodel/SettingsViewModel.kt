@@ -9,8 +9,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class SettingsPrefs(
-    val useDirectYoutube: Boolean = true,
-    val gesturesEnabled: Boolean = true,
+    val sourceMode: String = PreferencesManager.DEFAULT_SOURCE_MODE,
     val pipedUrl: String = PreferencesManager.DEFAULT_PIPED_URL,
     val disableProxy: Boolean = false,
     val sponsorBlock: Boolean = true,
@@ -21,7 +20,7 @@ data class SettingsPrefs(
     val pip: Boolean = true,
     val dynamicColor: Boolean = false,
     val themeMode: String = "dark",
-    val language: String = "ar"
+    val language: String = "system"
 )
 
 @HiltViewModel
@@ -31,8 +30,7 @@ class SettingsViewModel @Inject constructor(
 
     val prefs: StateFlow<SettingsPrefs> = combine(
         listOf(
-            prefsManager.useDirectYoutube,
-            prefsManager.gesturesEnabled,
+            prefsManager.sourceMode,
             prefsManager.pipedInstanceUrl,
             prefsManager.disablePipedProxy,
             prefsManager.sponsorBlockEnabled,
@@ -47,25 +45,29 @@ class SettingsViewModel @Inject constructor(
         )
     ) { values ->
         SettingsPrefs(
-            useDirectYoutube = values[0] as Boolean,
-            gesturesEnabled  = values[1] as Boolean,
-            pipedUrl         = values[2] as String,
-            disableProxy     = values[3] as Boolean,
-            sponsorBlock     = values[4] as Boolean,
-            ryd              = values[5] as Boolean,
-            deArrow          = values[6] as Boolean,
-            autoPlay         = values[7] as Boolean,
-            backgroundPlay   = values[8] as Boolean,
-            pip              = values[9] as Boolean,
-            dynamicColor     = values[10] as Boolean,
-            themeMode        = values[11] as String,
-            language         = values[12] as String
+            sourceMode     = values[0] as String,
+            pipedUrl       = values[1] as String,
+            disableProxy   = values[2] as Boolean,
+            sponsorBlock   = values[3] as Boolean,
+            ryd            = values[4] as Boolean,
+            deArrow        = values[5] as Boolean,
+            autoPlay       = values[6] as Boolean,
+            backgroundPlay = values[7] as Boolean,
+            pip            = values[8] as Boolean,
+            dynamicColor   = values[9] as Boolean,
+            themeMode      = values[10] as String,
+            language       = values[11] as String
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsPrefs())
 
-    fun setUseDirectYoutube(v: Boolean) = viewModelScope.launch { prefsManager.setUseDirectYoutube(v) }
-    fun setGesturesEnabled(v: Boolean) = viewModelScope.launch { prefsManager.setGesturesEnabled(v) }
-    fun savePipedUrl(url: String) = viewModelScope.launch { prefsManager.setPipedInstanceUrl(url) }
+    fun setSourceMode(mode: String) = viewModelScope.launch {
+        prefsManager.setSourceMode(mode)
+    }
+
+    fun savePipedUrl(url: String) = viewModelScope.launch {
+        prefsManager.setPipedInstanceUrl(url)
+    }
+
     fun setDisableProxy(v: Boolean) = viewModelScope.launch { prefsManager.setDisablePipedProxy(v) }
     fun setSponsorBlock(v: Boolean) = viewModelScope.launch { prefsManager.setSponsorBlockEnabled(v) }
     fun setRyd(v: Boolean) = viewModelScope.launch { prefsManager.setRydEnabled(v) }
@@ -74,5 +76,8 @@ class SettingsViewModel @Inject constructor(
     fun setBackgroundPlay(v: Boolean) = viewModelScope.launch { prefsManager.setBackgroundPlay(v) }
     fun setPip(v: Boolean) = viewModelScope.launch { prefsManager.setPipEnabled(v) }
     fun setDynamicColor(v: Boolean) = viewModelScope.launch { prefsManager.setDynamicColor(v) }
-    fun setThemeMode(v: String) = viewModelScope.launch { prefsManager.setThemeMode(v) }
+
+    fun saveAllSettings(pipedUrl: String) = viewModelScope.launch {
+        prefsManager.setPipedInstanceUrl(pipedUrl)
+    }
 }

@@ -48,13 +48,31 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    fun loadCategory(query: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            repository.search(query = query, filter = "videos")
+                .onSuccess { searchResult ->
+                    _uiState.update { it.copy(videos = searchResult.items, isLoading = false) }
+                }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            error = buildUserFriendlyError(e)
+                        )
+                    }
+                }
+        }
+    }
+
     private fun buildUserFriendlyError(e: Throwable): String {
         return when {
             e.message?.contains("429") == true || e.message?.contains("403") == true ->
-                "YouTube blocks the current Piped instance. Try switching the instance in Settings."
+                "YouTube rate limited this request. Switch video source in Settings."
             e.message?.contains("timeout") == true || e.message?.contains("connect") == true ->
                 "No internet connection. Please check your network."
-            else -> "Something went wrong: ${e.localizedMessage}"
+            else -> "Failed to load content: ${e.localizedMessage}"
         }
     }
 }

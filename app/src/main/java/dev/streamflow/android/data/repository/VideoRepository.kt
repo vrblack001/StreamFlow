@@ -1,125 +1,61 @@
 package dev.streamflow.android.data.repository
 
+import dev.streamflow.android.data.api.DeArrowService
 import dev.streamflow.android.data.api.PipedApiService
+import dev.streamflow.android.data.api.ReturnYouTubeDislikeService
 import dev.streamflow.android.data.api.SponsorBlockService
 import dev.streamflow.android.data.api.SubscriptionItem
-import dev.streamflow.android.data.api.ReturnYouTubeDislikeService
-import dev.streamflow.android.data.api.DeArrowService
 import dev.streamflow.android.data.model.*
+import dev.streamflow.android.data.network.DirectYouTubeExtractor
 import dev.streamflow.android.utils.PreferencesManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import org.schabi.newpipe.extractor.ServiceList
-import org.schabi.newpipe.extractor.stream.StreamInfo
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * VideoRepository: Single source of truth.
- * Supports dual engines:
- * 1. Direct YouTube Extraction (via NewPipeExtractor - no API keys, directly from YouTube)
- * 2. Piped API (privacy proxy servers)
+ * VideoRepository: single source of truth for video data.
+ * Supports:
+ * 1. Direct YouTube mode (via NewPipeExtractor v0.27.1)
+ * 2. Auto mode (Direct YouTube first, with seamless fallback to Piped)
+ * 3. Piped mode (Piped instance proxy)
  */
 @Singleton
 class VideoRepository @Inject constructor(
     private val piped: PipedApiService,
+    private val directExtractor: DirectYouTubeExtractor,
     private val sponsorBlock: SponsorBlockService,
     private val ryd: ReturnYouTubeDislikeService,
     private val deArrow: DeArrowService,
     private val prefs: PreferencesManager
 ) {
 
-    // ── Stream Extraction ───────────────────────────────────────────────
-    suspend fun getStream(videoId: String): Result<StreamResponse> =
-        withContext(Dispatchers.IO) {
-            val useDirect = runCatching { prefs.useDirectYoutube.first() }.getOrDefault(true)
-            if (useDirect) {
-                // Try direct YouTube extraction first
-                val directResult = fetchDirectYouTubeStream(videoId)
+    // ── Stream ──────────────────────────────────────────────────────────
+    suspend fun getStream(videoId: String): Result<StreamResponse> = withContext(Dispatchers.IO) {
+        val mode = prefs.sourceMode.first()
+        when (mode) {
+            "piped" -> {
+                runCatching { piped.getStreams(videoId) }
+            }
+            "auto" -> {
+                // Try direct YouTube first, fallback to Piped
+                val directResult = directExtractor.getStream(videoId)
                 if (directResult.isSuccess) {
-                    return@withContext directResult
+                    directResult
+                } else {
+                    runCatching { piped.getStreams(videoId) }
                 }
             }
-
-            // Fallback to Piped API
-            runCatching { piped.getStreams(videoId) }.recoverCatching {
-                // If Piped fails, try direct extraction as fallback
-                fetchDirectYouTubeStream(videoId).getOrThrow()
+            else -> { // "direct" - Direct from YouTube (recommended)
+                val directResult = directExtractor.getStream(videoId)
+                if (directResult.isSuccess) {
+                    directResult
+                } else {
+                    // Fallback to Piped if direct extraction encounters temporary bot check
+                    runCatching { piped.getStreams(videoId) }
+                }
             }
-        }
-
-    /**
-     * Extracts YouTube streams directly without third-party proxy
-     */
-    private fun fetchDirectYouTubeStream(videoId: String): Result<StreamResponse> {
-        return runCatching {
-            val youtubeUrl = "https://www.youtube.com/watch?v=$videoId"
-            val service = ServiceList.YouTube
-            val streamInfo = StreamInfo.getInfo(service, youtubeUrl)
-
-            val vStreams = streamInfo.videoStreams?.map { vs ->
-                VideoStream(
-                    url = vs.content ?: "",
-                    quality = vs.resolution ?: "",
-                    mimeType = vs.format?.mimeType ?: "",
-                    codec = vs.codec ?: "",
-                    videoOnly = vs.isVideoOnly,
-                    width = vs.width,
-                    height = vs.height,
-                    fps = vs.fps,
-                    bitrate = vs.averageBitrate
-                )
-            } ?: emptyList()
-
-            val aStreams = streamInfo.audioStreams?.map { asStream ->
-                AudioStream(
-                    url = asStream.content ?: "",
-                    format = asStream.format?.name ?: "",
-                    quality = "${asStream.averageBitrate / 1000}kbps",
-                    mimeType = asStream.format?.mimeType ?: "",
-                    codec = asStream.codec ?: "",
-                    bitrate = asStream.averageBitrate
-                )
-            } ?: emptyList()
-
-            // Best playable URL: prefer video stream or audio stream
-            val bestUrl = streamInfo.hlsUrl
-                ?: vStreams.firstOrNull { !it.videoOnly }?.url
-                ?: vStreams.firstOrNull()?.url
-                ?: aStreams.firstOrNull()?.url
-                ?: ""
-
-            StreamResponse(
-                title = streamInfo.name ?: "",
-                description = streamInfo.description?.content ?: "",
-                uploadDate = streamInfo.uploadDate?.offsetDateTime()?.toLocalDate()?.toString() ?: "",
-                uploader = streamInfo.uploaderName ?: "",
-                uploaderUrl = streamInfo.uploaderUrl ?: "",
-                uploaderAvatar = streamInfo.uploaderAvatarUrl ?: "",
-                uploaderVerified = streamInfo.isUploaderVerified,
-                thumbnail = streamInfo.thumbnails?.maxByOrNull { it.width }?.url ?: "",
-                duration = streamInfo.duration,
-                views = streamInfo.viewCount,
-                likes = streamInfo.likeCount,
-                dislikes = 0L,
-                hls = streamInfo.hlsUrl,
-                dash = streamInfo.dashMpdUrl,
-                videoStreams = vStreams,
-                audioStreams = aStreams,
-                relatedStreams = streamInfo.relatedItems?.filterIsInstance<org.schabi.newpipe.extractor.stream.StreamInfoItem>()?.map { rel ->
-                    StreamItem(
-                        url = rel.url ?: "",
-                        title = rel.name ?: "",
-                        thumbnail = rel.thumbnails?.maxByOrNull { it.width }?.url ?: "",
-                        uploaderName = rel.uploaderName ?: "",
-                        uploaderUrl = rel.uploaderUrl ?: "",
-                        duration = rel.duration,
-                        views = rel.viewCount,
-                        isShort = rel.isShortFormContent
-                    )
-                } ?: emptyList()
-            )
         }
     }
 
@@ -138,69 +74,72 @@ class VideoRepository @Inject constructor(
             runCatching { deArrow.getBranding(videoId) }
         }
 
-    // ── Trending & Search ───────────────────────────────────────────────
-    suspend fun getTrending(region: String = "SA"): Result<List<StreamItem>> =
+    // ── Trending ────────────────────────────────────────────────────────
+    suspend fun getTrending(region: String = "US"): Result<List<StreamItem>> =
         withContext(Dispatchers.IO) {
-            runCatching { piped.getTrending(region) }.recoverCatching {
-                // If Piped fails, fetch YouTube trending directly
-                val kiosk = ServiceList.YouTube.kioskList.defaultKioskExtractor
-                kiosk.fetchPage()
-                kiosk.initialPage.items.filterIsInstance<org.schabi.newpipe.extractor.stream.StreamInfoItem>().map { item ->
-                    StreamItem(
-                        url = item.url ?: "",
-                        title = item.name ?: "",
-                        thumbnail = item.thumbnails?.maxByOrNull { it.width }?.url ?: "",
-                        uploaderName = item.uploaderName ?: "",
-                        uploaderUrl = item.uploaderUrl ?: "",
-                        duration = item.duration,
-                        views = item.viewCount
-                    )
+            val mode = prefs.sourceMode.first()
+            if (mode == "piped") {
+                runCatching { piped.getTrending(region) }
+            } else {
+                val direct = directExtractor.getTrending()
+                if (direct.isSuccess && direct.getOrNull()?.isNotEmpty() == true) {
+                    direct
+                } else {
+                    runCatching { piped.getTrending(region) }
                 }
             }
         }
 
+    // ── Search ──────────────────────────────────────────────────────────
     suspend fun search(
         query: String,
         filter: String = "all",
         nextpage: String? = null
-    ): Result<SearchResult> =
-        withContext(Dispatchers.IO) {
+    ): Result<SearchResult> = withContext(Dispatchers.IO) {
+        val mode = prefs.sourceMode.first()
+        if (mode == "piped") {
             runCatching {
                 if (nextpage != null) {
                     piped.searchNextPage(query, filter, nextpage)
                 } else {
                     piped.search(query, filter)
                 }
-            }.recoverCatching {
-                // Direct YouTube Search via NewPipeExtractor
-                val searchExtractor = ServiceList.YouTube.getSearchExtractor(query)
-                searchExtractor.fetchPage()
-                val items = searchExtractor.initialPage.items.filterIsInstance<org.schabi.newpipe.extractor.stream.StreamInfoItem>().map { item ->
-                    StreamItem(
-                        url = item.url ?: "",
-                        title = item.name ?: "",
-                        thumbnail = item.thumbnails?.maxByOrNull { it.width }?.url ?: "",
-                        uploaderName = item.uploaderName ?: "",
-                        uploaderUrl = item.uploaderUrl ?: "",
-                        duration = item.duration,
-                        views = item.viewCount
-                    )
+            }
+        } else {
+            val direct = directExtractor.search(query, filter, nextpage)
+            if (direct.isSuccess) {
+                direct
+            } else {
+                runCatching {
+                    if (nextpage != null) {
+                        piped.searchNextPage(query, filter, nextpage)
+                    } else {
+                        piped.search(query, filter)
+                    }
                 }
-                SearchResult(items = items, nextpage = null)
             }
         }
+    }
 
     suspend fun getSearchSuggestions(query: String): Result<List<String>> =
         withContext(Dispatchers.IO) {
-            runCatching { piped.getSearchSuggestions(query) }.recoverCatching {
-                ServiceList.YouTube.suggestionExtractor.suggestionList(query)
+            val direct = directExtractor.getSuggestions(query)
+            if (direct.isSuccess && direct.getOrNull()?.isNotEmpty() == true) {
+                direct
+            } else {
+                runCatching { piped.getSearchSuggestions(query) }
             }
         }
 
     // ── Channel ─────────────────────────────────────────────────────────
     suspend fun getChannel(channelId: String): Result<Channel> =
         withContext(Dispatchers.IO) {
-            runCatching { piped.getChannel(channelId) }
+            val direct = directExtractor.getChannel(channelId)
+            if (direct.isSuccess) {
+                direct
+            } else {
+                runCatching { piped.getChannel(channelId) }
+            }
         }
 
     suspend fun getChannelNextPage(channelId: String, nextpage: String): Result<Channel> =
@@ -211,16 +150,29 @@ class VideoRepository @Inject constructor(
     // ── Playlist ────────────────────────────────────────────────────────
     suspend fun getPlaylist(playlistId: String): Result<PlaylistResponse> =
         withContext(Dispatchers.IO) {
-            runCatching { piped.getPlaylist(playlistId) }
+            val direct = directExtractor.getPlaylist(playlistId)
+            if (direct.isSuccess) {
+                direct
+            } else {
+                runCatching { piped.getPlaylist(playlistId) }
+            }
         }
 
     // ── Comments ────────────────────────────────────────────────────────
-    suspend fun getComments(videoId: String): Result<CommentsResponse> =
+    suspend fun getComments(videoId: String, nextPage: String? = null): Result<CommentsResponse> =
         withContext(Dispatchers.IO) {
-            runCatching { piped.getComments(videoId) }
+            val direct = directExtractor.getComments(videoId, nextPage)
+            if (direct.isSuccess) {
+                direct
+            } else {
+                runCatching {
+                    if (nextPage != null) piped.getCommentsNextPage(videoId, nextPage)
+                    else piped.getComments(videoId)
+                }
+            }
         }
 
-    // ── Feed / Subscriptions ────────────────────────────────────────────
+    // ── Feed / Subscriptions (Piped Account) ─────────────────────────────
     suspend fun getFeed(authToken: String): Result<List<StreamItem>> =
         withContext(Dispatchers.IO) {
             runCatching { piped.getFeed(authToken) }

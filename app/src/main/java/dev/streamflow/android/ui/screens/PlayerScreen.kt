@@ -30,9 +30,10 @@ import coil.compose.AsyncImage
 import dev.streamflow.android.R
 import dev.streamflow.android.ui.components.*
 import dev.streamflow.android.ui.navigation.Screen
+import dev.streamflow.android.ui.theme.IslamicEmeraldLight
+import dev.streamflow.android.ui.theme.IslamicGold
 import dev.streamflow.android.ui.viewmodel.PlayerViewModel
 import dev.streamflow.android.utils.formatCount
-import dev.streamflow.android.utils.formatDuration
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -47,14 +48,12 @@ fun PlayerScreen(
     val uiState by viewModel.uiState.collectAsState()
     var isFullscreen by remember { mutableStateOf(false) }
     var showDescription by remember { mutableStateOf(false) }
-    var showComments by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(videoId) {
         viewModel.loadVideo(videoId)
     }
 
-    // ── Fullscreen handling ──────────────────────────────────────────────
     LaunchedEffect(isFullscreen) {
         activity?.requestedOrientation = if (isFullscreen)
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -74,7 +73,19 @@ fun PlayerScreen(
                             )
                         }
                     },
-                    title = {}
+                    title = {
+                        Text(
+                            text = uiState.displayTitle ?: uiState.stream?.title ?: "",
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    actions = {
+                        IconButton(onClick = { viewModel.shareVideo(context, videoId) }) {
+                            Icon(Icons.Default.Share, contentDescription = stringResource(R.string.share))
+                        }
+                    }
                 )
             }
         }
@@ -84,7 +95,7 @@ fun PlayerScreen(
                 .fillMaxSize()
                 .padding(if (isFullscreen) PaddingValues(0.dp) else paddingValues)
         ) {
-            // ── Video player surface ──────────────────────────────────────
+            // ── Video player surface with Gestures ─────────────────────────
             StreamFlowPlayer(
                 player = viewModel.player,
                 isFullscreen = isFullscreen,
@@ -97,6 +108,9 @@ fun PlayerScreen(
                                 .build()
                         )
                     }
+                },
+                onQualityClick = {
+                    viewModel.showQualityDialog(true)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -115,11 +129,10 @@ fun PlayerScreen(
                     )
                     uiState.stream != null -> {
                         val stream = uiState.stream!!
-                        LazyColumn {
-                            // ── Video info ───────────────────────────────
+                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            // Video Details & Actions
                             item {
                                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                    // SponsorBlock skip banner
                                     if (uiState.showSponsorSkipBanner) {
                                         SponsorSkipBanner(
                                             category = uiState.currentSponsorCategory,
@@ -127,7 +140,6 @@ fun PlayerScreen(
                                         )
                                     }
 
-                                    // Title (DeArrow replacement if enabled)
                                     Text(
                                         text = uiState.displayTitle ?: stream.title,
                                         style = MaterialTheme.typography.titleMedium,
@@ -137,28 +149,28 @@ fun PlayerScreen(
                                     )
                                     Spacer(Modifier.height(4.dp))
 
-                                    // Views • Upload date
                                     Text(
                                         text = "${stream.views.formatCount()} ${stringResource(R.string.views)} • ${stream.uploadDate}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    Spacer(Modifier.height(12.dp))
+                                    Spacer(Modifier.height(10.dp))
 
-                                    // Action row: Like • Dislike • Share • Download • Save
+                                    // Action buttons row
                                     VideoActionsRow(
                                         likes = stream.likes,
                                         dislikes = uiState.dislikes ?: stream.dislikes,
+                                        isSubscribed = uiState.isSubscribed,
                                         onLike = { viewModel.like() },
                                         onDislike = { viewModel.dislike() },
                                         onShare = { viewModel.shareVideo(context, videoId) },
                                         onDownload = { viewModel.showDownloadDialog() },
-                                        onSave = { viewModel.showPlaylistDialog() }
+                                        onSave = { viewModel.showPlaylistDialog(true) }
                                     )
 
-                                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                                    HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
-                                    // Channel row
+                                    // Channel Row
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -177,7 +189,7 @@ fun PlayerScreen(
                                                 model = stream.uploaderAvatar,
                                                 contentDescription = null,
                                                 modifier = Modifier
-                                                    .size(40.dp)
+                                                    .size(42.dp)
                                                     .clip(CircleShape)
                                             )
                                             Spacer(Modifier.width(12.dp))
@@ -188,39 +200,39 @@ fun PlayerScreen(
                                                 )
                                             }
                                         }
-                                        // Subscribe button
+
                                         Button(
                                             onClick = { viewModel.toggleSubscription() },
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = if (uiState.isSubscribed)
                                                     MaterialTheme.colorScheme.surfaceVariant
                                                 else
-                                                    MaterialTheme.colorScheme.primary
+                                                    IslamicEmeraldLight
                                             )
                                         ) {
                                             Text(
                                                 if (uiState.isSubscribed)
-                                                    stringResource(R.string.unsubscribe)
+                                                    stringResource(R.string.subscribed)
                                                 else
-                                                    stringResource(R.string.subscribe)
+                                                    stringResource(R.string.subscribe),
+                                                color = if (uiState.isSubscribed) MaterialTheme.colorScheme.onSurfaceVariant else androidx.compose.ui.graphics.Color.White
                                             )
                                         }
                                     }
 
-                                    // Description
                                     AnimatedVisibility(visible = showDescription) {
                                         Text(
                                             text = stream.description,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            modifier = Modifier.padding(top = 8.dp)
+                                            modifier = Modifier.padding(top = 10.dp)
                                         )
                                     }
 
-                                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                                    HorizontalDivider(Modifier.padding(vertical = 10.dp))
                                 }
                             }
 
-                            // ── Tabs: Related / Comments ─────────────────
+                            // Tabs: Related / Comments / Chapters
                             item {
                                 TabRow(selectedTabIndex = selectedTab) {
                                     Tab(
@@ -245,29 +257,42 @@ fun PlayerScreen(
                             }
 
                             when (selectedTab) {
-                                // Related videos
-                                0 -> items(stream.relatedStreams, key = { it.videoId }) { related ->
+                                0 -> items(stream.relatedStreams, key = { it.videoId + it.url }) { related ->
                                     VideoCardCompact(
                                         item = related,
                                         onClick = { navController.navigate(Screen.Player.createRoute(related.videoId)) }
                                     )
                                 }
-                                // Comments
                                 1 -> {
                                     if (uiState.isLoadingComments) {
                                         item { LoadingIndicator() }
+                                    } else if (uiState.comments.isEmpty()) {
+                                        item {
+                                            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                                Text(stringResource(R.string.no_comments), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
                                     } else {
                                         items(uiState.comments) { comment ->
                                             CommentItem(comment = comment)
                                         }
                                     }
                                 }
-                                // Chapters
-                                2 -> items(stream.chapters) { chapter ->
-                                    ChapterItem(
-                                        chapter = chapter,
-                                        onClick = { viewModel.seekToChapter(chapter.start) }
-                                    )
+                                2 -> {
+                                    if (stream.chapters.isEmpty()) {
+                                        item {
+                                            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                                Text(stringResource(R.string.no_chapters), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                    } else {
+                                        items(stream.chapters) { chapter ->
+                                            ChapterItem(
+                                                chapter = chapter,
+                                                onClick = { viewModel.seekToChapter(chapter.start) }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -275,5 +300,93 @@ fun PlayerScreen(
                 }
             }
         }
+    }
+
+    // ── Quality Selection Dialog ──────────────────────────────────────────
+    if (uiState.showQualityDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.showQualityDialog(false) },
+            title = { Text(stringResource(R.string.choose_quality)) },
+            text = {
+                LazyColumn {
+                    items(uiState.availableQualities) { quality ->
+                        ListItem(
+                            headlineContent = { Text(quality) },
+                            leadingContent = {
+                                RadioButton(
+                                    selected = uiState.currentQuality == quality,
+                                    onClick = { viewModel.selectQuality(quality) }
+                                )
+                            },
+                            modifier = Modifier.clickable { viewModel.selectQuality(quality) }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.showQualityDialog(false) }) {
+                    Text(stringResource(R.string.close))
+                }
+            }
+        )
+    }
+
+    // ── Playlist Selection Dialog ─────────────────────────────────────────
+    if (uiState.showPlaylistDialog) {
+        var newPlaylistName by remember { mutableStateOf("") }
+        var isCreatingNew by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { viewModel.showPlaylistDialog(false) },
+            title = { Text(stringResource(R.string.add_to_playlist)) },
+            text = {
+                Column {
+                    if (isCreatingNew) {
+                        OutlinedTextField(
+                            value = newPlaylistName,
+                            onValueChange = { newPlaylistName = it },
+                            label = { Text(stringResource(R.string.playlist_name)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                if (newPlaylistName.isNotBlank()) {
+                                    viewModel.createPlaylistAndAdd(newPlaylistName)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.create))
+                        }
+                    } else {
+                        LazyColumn {
+                            items(uiState.playlists) { pl ->
+                                ListItem(
+                                    headlineContent = { Text(pl.name) },
+                                    leadingContent = { Icon(Icons.Default.PlaylistPlay, contentDescription = null) },
+                                    modifier = Modifier.clickable { viewModel.addVideoToExistingPlaylist(pl.id) }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { isCreatingNew = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.new_playlist))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.showPlaylistDialog(false) }) {
+                    Text(stringResource(R.string.close))
+                }
+            }
+        )
     }
 }

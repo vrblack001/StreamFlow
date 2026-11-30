@@ -7,60 +7,52 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-// ── Islamic Elegance Color Palette ──────────────────────────────────────────
-// Primary: Deep Emerald Green (رمز الهوية الإسلامية والسكينة)
-val IslamicEmerald       = Color(0xFF0D5C3A)
-val IslamicEmeraldLight  = Color(0xFF1E8256)
-val IslamicEmeraldDark   = Color(0xFF063B24)
-
-// Secondary & Accents: Warm Gold (الذهب الأندلسي الهادئ)
-val IslamicGold          = Color(0xFFD4AF37)
-val IslamicGoldLight     = Color(0xFFE5C158)
-val IslamicGoldContainer = Color(0xFF33290A)
-
-// Surfaces & Backgrounds
-val IslamicDarkBg        = Color(0xFF0B1410)
-val IslamicDarkSurface   = Color(0xFF13201A)
-val IslamicDarkSurface2  = Color(0xFF1B2D25)
-val IslamicOnSurface     = Color(0xFFE2EBE5)
-
-val IslamicLightBg       = Color(0xFFF6FAF7)
-val IslamicLightSurface  = Color(0xFFFFFFFF)
-val IslamicLightSurface2 = Color(0xFFEAF3ED)
-val IslamicLightOnSurface= Color(0xFF13201A)
+// ── Islamic Emerald & Gold Color Palette ──────────────────────────────────────
+val IslamicEmerald      = Color(0xFF0E7C5B)
+val IslamicEmeraldDark  = Color(0xFF063A2A)
+val IslamicEmeraldLight = Color(0xFF14A378)
+val IslamicGold         = Color(0xFFD4AF37)
+val IslamicGoldLight    = Color(0xFFF3D06B)
+val IslamicDarkBg       = Color(0xFF06140F)
+val IslamicDarkSurface  = Color(0xFF0C241B)
+val IslamicDarkCard     = Color(0xFF133327)
+val IslamicLightBg      = Color(0xFFF8FAF7)
+val IslamicLightSurface = Color(0xFFFFFFFF)
 
 private val IslamicDarkColorScheme = darkColorScheme(
     primary              = IslamicEmeraldLight,
     onPrimary            = Color.White,
     primaryContainer     = IslamicEmeraldDark,
-    onPrimaryContainer   = IslamicEmeraldLight,
+    onPrimaryContainer   = IslamicGoldLight,
     secondary            = IslamicGold,
     onSecondary          = Color.Black,
-    secondaryContainer   = IslamicGoldContainer,
+    secondaryContainer   = Color(0xFF4A3D0B),
     onSecondaryContainer = IslamicGoldLight,
     background           = IslamicDarkBg,
+    onBackground         = Color(0xFFEAF5EF),
     surface              = IslamicDarkSurface,
-    onBackground         = IslamicOnSurface,
-    onSurface            = IslamicOnSurface,
-    surfaceVariant       = IslamicDarkSurface2,
-    outline              = Color(0xFF2E443A)
+    onSurface            = Color(0xFFEAF5EF),
+    surfaceVariant       = IslamicDarkCard,
+    onSurfaceVariant     = Color(0xFFB8D5C7),
+    outline              = Color(0xFF234F3D)
 )
 
 private val IslamicLightColorScheme = lightColorScheme(
     primary              = IslamicEmerald,
     onPrimary            = Color.White,
-    primaryContainer     = Color(0xFFD2E8DC),
+    primaryContainer     = Color(0xFFC7EBDD),
     onPrimaryContainer   = IslamicEmeraldDark,
-    secondary            = Color(0xFF9E7E19),
-    onSecondary          = Color.White,
-    secondaryContainer   = Color(0xFFF9EFCB),
-    onSecondaryContainer = Color(0xFF3D3004),
+    secondary            = IslamicGold,
+    onSecondary          = Color.Black,
+    secondaryContainer   = Color(0xFFFFF3CC),
+    onSecondaryContainer = Color(0xFF5A4400),
     background           = IslamicLightBg,
+    onBackground         = Color(0xFF0F261C),
     surface              = IslamicLightSurface,
-    onBackground         = IslamicLightOnSurface,
-    onSurface            = IslamicLightOnSurface,
-    surfaceVariant       = IslamicLightSurface2,
-    outline              = Color(0xFFC2D4CA)
+    onSurface            = Color(0xFF0F261C),
+    surfaceVariant       = Color(0xFFE5F0EA),
+    onSurfaceVariant     = Color(0xFF335948),
+    outline              = Color(0xFFADC7BA)
 )
 
 @Composable

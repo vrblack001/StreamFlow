@@ -2,10 +2,10 @@ package dev.streamflow.android.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import dev.streamflow.android.R
+import dev.streamflow.android.ui.theme.IslamicGold
 import dev.streamflow.android.ui.viewmodel.SettingsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -25,7 +26,7 @@ fun SettingsScreen(
 ) {
     val prefs by viewModel.prefs.collectAsState()
     val context = LocalContext.current
-    var urlText by remember(prefs.pipedUrl) { mutableStateOf(prefs.pipedUrl) }
+    var pipedUrl by remember(prefs.pipedUrl) { mutableStateOf(prefs.pipedUrl) }
 
     Scaffold(
         topBar = {
@@ -40,81 +41,95 @@ fun SettingsScreen(
                 },
                 title = { Text(stringResource(R.string.settings)) },
                 actions = {
-                    IconButton(onClick = {
-                        viewModel.savePipedUrl(urlText)
-                        Toast.makeText(context, R.string.settings_saved_toast, Toast.LENGTH_SHORT).show()
-                        navController.popBackStack()
-                    }) {
-                        Icon(Icons.Default.Save, contentDescription = stringResource(R.string.save))
+                    TextButton(
+                        onClick = {
+                            viewModel.saveAllSettings(pipedUrl)
+                            Toast.makeText(context, context.getString(R.string.settings_saved), Toast.LENGTH_SHORT).show()
+                            navController.popBackStack()
+                        }
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, tint = IslamicGold)
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.save), color = IslamicGold)
                     }
                 }
             )
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // ── مصدر استخراج الفيديوهات (مباشر من يوتيوب / Piped) ──────────────────
+            // ── 1. Video Extraction Engine (New Feature) ─────────────────
             item {
                 Text(
-                    stringResource(R.string.settings_engine),
+                    stringResource(R.string.settings_source),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
             item {
-                SwitchPreference(
-                    title = stringResource(R.string.settings_direct_youtube),
-                    subtitle = stringResource(R.string.settings_direct_youtube_desc),
-                    checked = prefs.useDirectYoutube,
-                    onCheckedChange = { viewModel.setUseDirectYoutube(it) }
-                )
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(stringResource(R.string.settings_source_mode), style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+
+                        // Option 1: Direct YouTube
+                        Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            RadioButton(
+                                selected = prefs.sourceMode == "direct",
+                                onClick = { viewModel.setSourceMode("direct") }
+                            )
+                            Column(Modifier.padding(start = 8.dp)) {
+                                Text(stringResource(R.string.source_direct), style = MaterialTheme.typography.bodyLarge)
+                                Text(stringResource(R.string.source_direct_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+
+                        // Option 2: Auto (Direct + Piped fallback)
+                        Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                        ) {
+                            RadioButton(
+                                selected = prefs.sourceMode == "auto",
+                                onClick = { viewModel.setSourceMode("auto") }
+                            )
+                            Column(Modifier.padding(start = 8.dp)) {
+                                Text(stringResource(R.string.source_auto), style = MaterialTheme.typography.bodyLarge)
+                                Text(stringResource(R.string.source_auto_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+
+                        // Option 3: Piped Only
+                        Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                        ) {
+                            RadioButton(
+                                selected = prefs.sourceMode == "piped",
+                                onClick = { viewModel.setSourceMode("piped") }
+                            )
+                            Column(Modifier.padding(start = 8.dp)) {
+                                Text(stringResource(R.string.source_piped), style = MaterialTheme.typography.bodyLarge)
+                                Text(stringResource(R.string.source_piped_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
             }
             item { HorizontalDivider() }
 
-            // ── إيماءات التحكم والشاشة ──────────────────────────────────────────
-            item {
-                Text(
-                    stringResource(R.string.settings_playback),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            item {
-                SwitchPreference(
-                    title = stringResource(R.string.settings_gestures),
-                    subtitle = stringResource(R.string.settings_gestures_desc),
-                    checked = prefs.gesturesEnabled,
-                    onCheckedChange = { viewModel.setGesturesEnabled(it) }
-                )
-            }
-            item {
-                SwitchPreference(
-                    title = stringResource(R.string.settings_autoplay),
-                    subtitle = stringResource(R.string.settings_autoplay_desc),
-                    checked = prefs.autoPlay,
-                    onCheckedChange = { viewModel.setAutoPlay(it) }
-                )
-            }
-            item {
-                SwitchPreference(
-                    title = stringResource(R.string.settings_background),
-                    checked = prefs.backgroundPlay,
-                    onCheckedChange = { viewModel.setBackgroundPlay(it) }
-                )
-            }
-            item {
-                SwitchPreference(
-                    title = stringResource(R.string.settings_pip),
-                    checked = prefs.pip,
-                    onCheckedChange = { viewModel.setPip(it) }
-                )
-            }
-            item { HorizontalDivider() }
-
-            // ── الشبكة وخوادم Piped ──────────────────────────────────────────
+            // ── 2. Piped Server Settings ──────────────────────────────────
             item {
                 Text(
                     stringResource(R.string.settings_network),
@@ -124,18 +139,18 @@ fun SettingsScreen(
             }
             item {
                 OutlinedTextField(
-                    value = urlText,
-                    onValueChange = { urlText = it },
+                    value = pipedUrl,
+                    onValueChange = { pipedUrl = it },
                     label = { Text(stringResource(R.string.settings_piped_instance)) },
                     placeholder = { Text(stringResource(R.string.settings_piped_hint)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     trailingIcon = {
-                        TextButton(onClick = {
-                            viewModel.savePipedUrl(urlText)
-                            Toast.makeText(context, R.string.settings_saved_toast, Toast.LENGTH_SHORT).show()
+                        IconButton(onClick = {
+                            viewModel.savePipedUrl(pipedUrl)
+                            Toast.makeText(context, context.getString(R.string.settings_saved), Toast.LENGTH_SHORT).show()
                         }) {
-                            Text(stringResource(R.string.save))
+                            Icon(Icons.Default.Save, contentDescription = stringResource(R.string.save))
                         }
                     }
                 )
@@ -150,7 +165,49 @@ fun SettingsScreen(
             }
             item { HorizontalDivider() }
 
-            // ── التحسينات وإضافات يوتيوب ───────────────────────────────────────
+            // ── 3. Playback & Gesture Settings ───────────────────────────
+            item {
+                Text(
+                    stringResource(R.string.settings_playback),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            item {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_gestures),
+                    subtitle = stringResource(R.string.settings_gestures_desc),
+                    checked = true,
+                    onCheckedChange = {}
+                )
+            }
+            item {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_background),
+                    subtitle = stringResource(R.string.settings_background_desc),
+                    checked = prefs.backgroundPlay,
+                    onCheckedChange = { viewModel.setBackgroundPlay(it) }
+                )
+            }
+            item {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_pip),
+                    subtitle = stringResource(R.string.settings_pip_desc),
+                    checked = prefs.pip,
+                    onCheckedChange = { viewModel.setPip(it) }
+                )
+            }
+            item {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_autoplay),
+                    subtitle = stringResource(R.string.settings_autoplay_desc),
+                    checked = prefs.autoPlay,
+                    onCheckedChange = { viewModel.setAutoPlay(it) }
+                )
+            }
+            item { HorizontalDivider() }
+
+            // ── 4. Smart Enhancements ────────────────────────────────────
             item {
                 Text(
                     stringResource(R.string.settings_enhancements),
@@ -184,7 +241,7 @@ fun SettingsScreen(
             }
             item { HorizontalDivider() }
 
-            // ── المظهر ────────────────────────────────────────────────────────
+            // ── 5. Appearance & Theme ────────────────────────────────────
             item {
                 Text(
                     stringResource(R.string.settings_appearance),
@@ -195,25 +252,24 @@ fun SettingsScreen(
             item {
                 SwitchPreference(
                     title = stringResource(R.string.settings_dynamic_color),
+                    subtitle = stringResource(R.string.settings_dynamic_color_desc),
                     checked = prefs.dynamicColor,
                     onCheckedChange = { viewModel.setDynamicColor(it) }
                 )
             }
-
-            // زر الحفظ النهائي والخروج
             item {
-                Spacer(Modifier.height(16.dp))
                 Button(
                     onClick = {
-                        viewModel.savePipedUrl(urlText)
-                        Toast.makeText(context, R.string.settings_saved_toast, Toast.LENGTH_SHORT).show()
+                        viewModel.saveAllSettings(pipedUrl)
+                        Toast.makeText(context, context.getString(R.string.settings_saved), Toast.LENGTH_SHORT).show()
                         navController.popBackStack()
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Icon(Icons.Default.Save, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.save))
+                    Text(stringResource(R.string.save_settings))
                 }
             }
         }
