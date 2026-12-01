@@ -18,6 +18,11 @@ import dev.streamflow.android.data.api.PipedApiService
 import dev.streamflow.android.data.api.ReturnYouTubeDislikeService
 import dev.streamflow.android.data.api.SponsorBlockService
 import dev.streamflow.android.data.local.StreamFlowDatabase
+import dev.streamflow.android.data.local.dao.DownloadDao
+import dev.streamflow.android.data.local.dao.LocalPlaylistDao
+import dev.streamflow.android.data.local.dao.SearchHistoryDao
+import dev.streamflow.android.data.local.dao.SubscriptionDao
+import dev.streamflow.android.data.local.dao.WatchHistoryDao
 import dev.streamflow.android.utils.PreferencesManager
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -123,13 +128,33 @@ object AppModule {
     fun provideDeArrowService(@Named("dearrow") retrofit: Retrofit): DeArrowService =
         retrofit.create(DeArrowService::class.java)
 
-    // ── Room DB ──────────────────────────────────────────────────────────
+    // ── Room DB & DAOs ───────────────────────────────────────────────────
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext ctx: Context): StreamFlowDatabase =
         Room.databaseBuilder(ctx, StreamFlowDatabase::class.java, "streamflow.db")
             .fallbackToDestructiveMigration()   // safe for now; use migrations in production
             .build()
+
+    @Provides
+    fun provideWatchHistoryDao(db: StreamFlowDatabase): WatchHistoryDao =
+        db.watchHistoryDao()
+
+    @Provides
+    fun provideSubscriptionDao(db: StreamFlowDatabase): SubscriptionDao =
+        db.subscriptionDao()
+
+    @Provides
+    fun providePlaylistDao(db: StreamFlowDatabase): LocalPlaylistDao =
+        db.playlistDao()
+
+    @Provides
+    fun provideDownloadDao(db: StreamFlowDatabase): DownloadDao =
+        db.downloadDao()
+
+    @Provides
+    fun provideSearchHistoryDao(db: StreamFlowDatabase): SearchHistoryDao =
+        db.searchHistoryDao()
 
     // ── DataStore ────────────────────────────────────────────────────────
     @Provides

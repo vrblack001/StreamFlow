@@ -47,18 +47,20 @@ jobs:
       - name: Create Release and Upload APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: "StreamFlow v1.0.0 (Initial Release)"
+          tag_name: v2.0.0
+          name: "MuslimTube (StreamFlow) v2.0.0"
+          overwrite_files: true
           body: |
-            ## StreamFlow v1.0.0 🚀
-            تطبيق يوتيوب متكامل ومبني على أفضل مزايا LibreTube و Flow مع دعم العربية وحل كافة المشاكل.
+            ## MuslimTube / StreamFlow v2.0.0 🚀
+            تطبيق مشاهدة نافعة بدون إعلانات مع واجهة إسلامية (زمردي وذهبي)، استخراج مباشر من يوتيوب، ودعم كامل للغة العربية (RTL).
 
             ### المميزات:
-            - دعم أندرويد 10 فما فوق ولجميع المعماريات (arm64, armeabi-v7a, x86, x86_64).
-            - بدون خدمات جوجل أو تتبع (عبر Piped API).
+            - واجهة إسلامية (ليلي زمردي / نهاري عاجي) وألوان Material You.
+            - استخراج مباشر من يوتيوب عبر NewPipeExtractor مع خيار Piped الاحتياطي.
+            - إيماءات مشغّل الفيديو (السطوع، الصوت، التقديم/التأخير).
             - SponsorBlock + Return YouTube Dislike + DeArrow مدمجة.
             - تشغيل في الخلفية وصورة داخل صورة (PiP).
-            - واجهة عربية كاملة RTL وتصميم Material You.
+            - دعم أندرويد 10 فما فوق ولجميع المعماريات (arm64, armeabi-v7a, x86, x86_64).
 
             **حمل ملف الـ APK المرفق بالأسفل وثبته على هاتفك مباشرة.**
           files: app/build/outputs/apk/debug/*.apk
