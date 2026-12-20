@@ -15,11 +15,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import dev.streamflow.android.R
-import dev.streamflow.android.data.model.AppUpdateState
 import dev.streamflow.android.ui.components.*
 import dev.streamflow.android.ui.navigation.Screen
 import dev.streamflow.android.ui.viewmodel.HomeViewModel
 import dev.streamflow.android.ui.viewmodel.TabFeedState
+import dev.streamflow.android.utils.UpdateStatus
 import dev.streamflow.android.utils.UrlSecurityValidator
 import kotlinx.coroutines.launch
 
@@ -85,108 +85,6 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // In-App Update Banner (when newer release is available on GitHub)
-            when (val uState = updateState) {
-                is AppUpdateState.Available -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.update_available_title, uState.info.versionName),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Text(
-                                    text = stringResource(R.string.update_available_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                            Row {
-                                TextButton(onClick = { viewModel.dismissUpdateBanner() }) {
-                                    Text(stringResource(R.string.cancel))
-                                }
-                                Button(onClick = { viewModel.startUpdateDownload(uState.info) }) {
-                                    Text(stringResource(R.string.update_now))
-                                }
-                            }
-                        }
-                    }
-                }
-                is AppUpdateState.Downloading -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
-                    ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(
-                                text = stringResource(R.string.update_downloading, uState.progressPercent),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            LinearProgressIndicator(
-                                progress = { uState.progressPercent / 100f },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                }
-                is AppUpdateState.NeedsInstallPermission -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                stringResource(R.string.update_permission_needed),
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Button(onClick = { viewModel.retryInstall() }) {
-                                Text(stringResource(R.string.update_grant_install))
-                            }
-                        }
-                    }
-                }
-                is AppUpdateState.ReadyToInstall -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                stringResource(R.string.update_ready_to_install, uState.info.versionName),
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Button(onClick = { viewModel.retryInstall() }) {
-                                Text(stringResource(R.string.update_install_now))
-                            }
-                        }
-                    }
-                }
-                else -> Unit
-            }
-
             ScrollableTabRow(
                 selectedTabIndex = pagerState.currentPage,
                 edgePadding = 12.dp
@@ -249,5 +147,82 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    // In-App Update Prompt Dialog
+    val showUpdateDialog = updateState.status in setOf(
+        UpdateStatus.AVAILABLE,
+        UpdateStatus.DOWNLOADING,
+        UpdateStatus.READY_TO_INSTALL,
+        UpdateStatus.NEEDS_PERMISSION,
+        UpdateStatus.ERROR
+    ) && updateState.availableUpdate != null
+
+    if (showUpdateDialog) {
+        val info = updateState.availableUpdate!!
+        AlertDialog(
+            onDismissRequest = {
+                if (updateState.status != UpdateStatus.DOWNLOADING) viewModel.dismissUpdatePrompt()
+            },
+            title = { Text("${stringResource(R.string.update_available_title)} (v${info.versionName})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (info.changelog.isNotBlank()) {
+                        Text(
+                            text = info.changelog,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 8
+                        )
+                    }
+                    when (updateState.status) {
+                        UpdateStatus.DOWNLOADING -> {
+                            Text("${stringResource(R.string.update_downloading)} ${updateState.downloadProgress}%")
+                            LinearProgressIndicator(
+                                progress = { updateState.downloadProgress / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        UpdateStatus.NEEDS_PERMISSION -> {
+                            Text(
+                                stringResource(R.string.update_grant_install_permission),
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                        UpdateStatus.READY_TO_INSTALL -> {
+                            Text(stringResource(R.string.update_ready_install))
+                        }
+                        UpdateStatus.ERROR -> {
+                            Text(
+                                text = stringResource(updateState.errorResId ?: R.string.update_download_failed),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        else -> Unit
+                    }
+                }
+            },
+            confirmButton = {
+                when (updateState.status) {
+                    UpdateStatus.DOWNLOADING -> Unit
+                    UpdateStatus.NEEDS_PERMISSION, UpdateStatus.READY_TO_INSTALL -> {
+                        Button(onClick = { viewModel.retryInstall() }) {
+                            Text(stringResource(R.string.update_install_now))
+                        }
+                    }
+                    else -> {
+                        Button(onClick = { viewModel.startUpdateDownload() }) {
+                            Text(stringResource(R.string.update_download_install))
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                if (updateState.status != UpdateStatus.DOWNLOADING) {
+                    TextButton(onClick = { viewModel.dismissUpdatePrompt() }) {
+                        Text(stringResource(R.string.update_later))
+                    }
+                }
+            }
+        )
     }
 }

@@ -196,22 +196,19 @@
     <string name="settings_about_sources_desc">يتم جلب البث والبيانات عبر المصادر المفتوحة أو خادم الدبلجة الآمن (HTTPS) الذي يحدده المستخدم، وتُحفظ التوكنات مشفرة عبر Android Keystore.</string>
 
     <!-- التحديث التلقائي داخل التطبيق -->
-    <string name="settings_updates">تحديثات التطبيق</string>
-    <string name="settings_auto_updates">التحقق التلقائي من التحديثات</string>
-    <string name="settings_auto_updates_desc">فحص وجود إصدارات جديدة موثوقة عند فتح التطبيق</string>
-    <string name="update_current_version">الإصدار الحالي: %1$s</string>
-    <string name="update_check_now">التحقق من التحديثات الآن</string>
-    <string name="update_checking">جارٍ البحث عن تحديثات…</string>
-    <string name="update_up_to_date">تطبيقك محدّث إلى أحدث إصدار</string>
-    <string name="update_available_title">يتوفر تحديث جديد v%1$s</string>
-    <string name="update_available_desc">حمّله وثبته مباشرة من داخل التطبيق</string>
-    <string name="update_now">تحديث الآن</string>
-    <string name="update_downloading">جارٍ تنزيل التحديث: %1$d%%</string>
-    <string name="update_permission_needed">اسمح للتطبيق بتثبيت التحديثات من إعدادات النظام</string>
-    <string name="update_grant_install">السماح والتثبيت</string>
-    <string name="update_ready_to_install">تم التحقق من التحديث v%1$s وهو جاهز للتثبيت</string>
-    <string name="update_install_now">تثبيت</string>
-    <string name="update_check_failed">تعذر التحقق من التحديثات حالياً</string>
-    <string name="update_download_failed">فشل تنزيل حزمة التحديث</string>
-    <string name="update_verification_failed">تم رفض التحديث: فشل التحقق من التوقيع أو الحزمة</string>
+    <string name="settings_updates_title">تحديثات التطبيق</string>
+    <string name="settings_current_version">الإصدار الحالي</string>
+    <string name="settings_auto_update">الفحص التلقائي للتحديثات</string>
+    <string name="settings_auto_update_desc">إشعارك تلقائياً داخل التطبيق عند توفر إصدار جديد</string>
+    <string name="settings_check_updates">التحقق من التحديثات</string>
+    <string name="update_available_title">يتوفر تحديث جديد</string>
+    <string name="update_downloading">جارٍ تنزيل التحديث…</string>
+    <string name="update_download_install">تحديث وتثبيت الآن</string>
+    <string name="update_install_now">تثبيت الآن</string>
+    <string name="update_later">لاحقاً</string>
+    <string name="update_up_to_date">تطبيقك محدث لآخر إصدار</string>
+    <string name="update_ready_install">تم تنزيل التحديث والتحقق منه. اضغط تثبيت الآن.</string>
+    <string name="update_grant_install_permission">اسمح بتثبيت التطبيقات من هذا المصدر في إعدادات النظام، ثم اضغط تثبيت الآن.</string>
+    <string name="update_check_failed">تعذر التحقق من التحديثات حالياً.</string>
+    <string name="update_download_failed">فشل تنزيل التحديث. يرجى المحاولة مجدداً.</string>
 </resources>

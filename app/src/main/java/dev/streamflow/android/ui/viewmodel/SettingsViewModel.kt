@@ -5,9 +5,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.streamflow.android.data.local.dao.SearchHistoryDao
 import dev.streamflow.android.data.local.dao.WatchHistoryDao
-import dev.streamflow.android.data.model.AppUpdateInfo
-import dev.streamflow.android.data.model.AppUpdateState
 import dev.streamflow.android.utils.AppUpdateManager
+import dev.streamflow.android.utils.AppUpdateUiState
 import dev.streamflow.android.utils.PreferencesManager
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -46,7 +45,7 @@ class SettingsViewModel @Inject constructor(
     private val _urlValidationError = MutableStateFlow(false)
     val urlValidationError: StateFlow<Boolean> = _urlValidationError.asStateFlow()
 
-    val updateState: StateFlow<AppUpdateState> = updateManager.state
+    val updateState: StateFlow<AppUpdateUiState> = updateManager.state
 
     val prefs: StateFlow<SettingsPrefs> = combine(
         listOf(
@@ -111,15 +110,9 @@ class SettingsViewModel @Inject constructor(
     fun setDubbingTargetLang(lang: String) = viewModelScope.launch { prefsManager.setDubbingTargetLang(lang) }
     fun setAutoCheckUpdates(v: Boolean) = viewModelScope.launch { prefsManager.setAutoCheckUpdates(v) }
 
-    fun checkForUpdates() {
-        viewModelScope.launch { updateManager.checkForUpdates(silent = false) }
-    }
-
-    fun startUpdateDownload(info: AppUpdateInfo) {
-        viewModelScope.launch { updateManager.downloadAndInstall(info) }
-    }
-
-    fun retryInstall() = updateManager.retryInstallIfPermitted()
+    fun checkForUpdatesNow() = viewModelScope.launch { updateManager.checkForUpdate(silentIfUpToDate = false) }
+    fun downloadAndInstallUpdate() = viewModelScope.launch { updateManager.downloadAndInstall() }
+    fun retryInstallUpdate() = updateManager.retryInstallIfDownloaded()
 
     fun savePipedUrl(url: String, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {

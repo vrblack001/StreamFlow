@@ -26,12 +26,6 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
 
-      - name: Cache Android Signing Keystore
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: streamflow-debug-keystore-v1
-
       - name: Setup Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
@@ -46,7 +40,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: StreamFlow-v2.2-Debug-APK
+          name: StreamFlow-v1.0-Debug-APK
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
 
@@ -54,16 +48,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v2.2.0
-          name: "MuslimTube (StreamFlow) v2.2.0 — In-App Auto-Updater"
+          name: "MuslimTube (StreamFlow) v2.2.0 — In-App Self-Updater"
           overwrite_files: true
           body: |
             ## MuslimTube / StreamFlow v2.2.0 🔄🔒
-            إضافة ميزة التحديث المباشر من داخل التطبيق دون الحاجة للبحث عن الروابط يدوياً في كل مرة!
+            إضافة ميزة التحديث التلقائي من داخل التطبيق، مع التحقق من التوقيع والحجم ومطابقة معمارية الهاتف تلقائياً.
 
-            ### الجديد في v2.2.0:
-            - نظام تحديث ذاتي داخل التطبيق يتحقق تلقائياً ويدوياً من GitHub Releases.
-            - تحميل آمن داخل التطبيق مع التحقق من التوقيع والحزمة ومنع خفض الإصدار (Anti-Downgrade).
-            - توحيد مفتاح التوقيع في بيئة البناء لتثبيت التحديثات المستقبلية بسلاسة فوق التطبيق الحالي.
+            ### المميزات:
+            - فحص التحديثات تلقائياً عند فتح التطبيق + زر فحص يدوي من الإعدادات.
+            - تحميل النسخة المناسبة لهاتفك تلقائياً وتثبيتها مباشرة دون فتح المتصفح.
+            - شامل كافة تحسينات الأمان (Keystore, TLS 1.2+, Anti-SSRF) ونظام الدبلجة والهوية الإسلامية.
           files: app/build/outputs/apk/debug/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

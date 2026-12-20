@@ -24,7 +24,7 @@ class CacheCleanupWorker(
             File(applicationContext.cacheDir, "dub_temp"),
             File(applicationContext.cacheDir, "subtitle_temp"),
             File(applicationContext.cacheDir, "exo_temp"),
-            File(applicationContext.cacheDir, "updates")
+            File(applicationContext.cacheDir, "app_updates")
         )
 
         tempDirs.forEach { dir ->
