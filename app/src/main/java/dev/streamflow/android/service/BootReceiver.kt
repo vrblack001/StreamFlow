@@ -1,46 +1,70 @@
 package dev.streamflow.android.service
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import androidx.work.*
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * Restores queued downloads on device reboot.
- * FIX: Use WorkManager (not raw Service.start) so the system can
- * defer execution properly and avoid BackgroundServiceStartNotAllowedException.
+ * Periodic cache & temporary dubbing/subtitle file hygiene worker.
+ * Deletes stale temporary media/dubbing files older than 24 hours and enforces a 150 MB cap.
  */
-class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
-            intent.action == "android.intent.action.QUICKBOOT_POWERON") {
-            val workRequest = OneTimeWorkRequestBuilder<DownloadResumeWorker>()
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-                )
-                .setInitialDelay(10, TimeUnit.SECONDS)
-                .build()
-            WorkManager.getInstance(context).enqueue(workRequest)
-        }
-    }
-}
+class CacheCleanupWorker(
+    ctx: Context,
+    params: WorkerParameters
+) : CoroutineWorker(ctx, params) {
 
-/** Resumes pending downloads after boot */
-class DownloadResumeWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        // Query Room DB for downloads with status = "downloading" and re-queue them
+        val now = System.currentTimeMillis()
+        val tempDirs = listOf(
+            File(applicationContext.cacheDir, "dub_temp"),
+            File(applicationContext.cacheDir, "subtitle_temp"),
+            File(applicationContext.cacheDir, "exo_temp")
+        )
+
+        tempDirs.forEach { dir ->
+            if (!dir.exists()) return@forEach
+            dir.walkTopDown().forEach { file ->
+                if (file.isFile && (now - file.lastModified()) > MAX_TEMP_AGE_MS) {
+                    file.delete()
+                }
+            }
+        }
+
+        enforceSizeCap(applicationContext.cacheDir, MAX_CACHE_BYTES)
         return Result.success()
     }
-}
 
-/** Download foreground service */
-class DownloadService : android.app.Service() {
-    override fun onBind(intent: Intent?) = null
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Download logic implemented here
-        return START_NOT_STICKY
+    private fun enforceSizeCap(root: File, maxBytes: Long) {
+        val files = root.walkTopDown().filter { it.isFile }.toList()
+        var total = files.sumOf { it.length() }
+        if (total <= maxBytes) return
+        for (file in files.sortedBy { it.lastModified() }) {
+            if (total <= maxBytes) break
+            val len = file.length()
+            if (file.delete()) {
+                total -= len
+            }
+        }
+    }
+
+    companion object {
+        private const val WORK_NAME = "streamflow_cache_cleanup"
+        private const val MAX_TEMP_AGE_MS = 24L * 60 * 60 * 1000
+        private const val MAX_CACHE_BYTES = 150L * 1024 * 1024
+
+        fun schedule(context: Context) {
+            val request = PeriodicWorkRequestBuilder<CacheCleanupWorker>(24, TimeUnit.HOURS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                WORK_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                request
+            )
+        }
     }
 }

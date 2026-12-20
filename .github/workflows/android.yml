@@ -47,22 +47,20 @@ jobs:
       - name: Create Release and Upload APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.0
-          name: "MuslimTube (StreamFlow) v2.0.0"
+          tag_name: v2.1.0
+          name: "MuslimTube (StreamFlow) v2.1.0 — Security & Dubbing Update"
           overwrite_files: true
           body: |
-            ## MuslimTube / StreamFlow v2.0.0 🚀
-            تطبيق مشاهدة نافعة بدون إعلانات مع واجهة إسلامية (زمردي وذهبي)، استخراج مباشر من يوتيوب، ودعم كامل للغة العربية (RTL).
+            ## MuslimTube / StreamFlow v2.1.0 🔒🎙️
+            تحديث شامل للأمان ومعايير المتاجر، نظام الترجمة والدبلجة، والهوية الإسلامية.
 
-            ### المميزات:
-            - واجهة إسلامية (ليلي زمردي / نهاري عاجي) وألوان Material You.
-            - استخراج مباشر من يوتيوب عبر NewPipeExtractor مع خيار Piped الاحتياطي.
-            - إيماءات مشغّل الفيديو (السطوع، الصوت، التقديم/التأخير).
-            - SponsorBlock + Return YouTube Dislike + DeArrow مدمجة.
-            - تشغيل في الخلفية وصورة داخل صورة (PiP).
-            - دعم أندرويد 10 فما فوق ولجميع المعماريات (arm64, armeabi-v7a, x86, x86_64).
-
-            **حمل ملف الـ APK المرفق بالأسفل وثبته على هاتفك مباشرة.**
+            ### أبرز التحسينات:
+            - تشفير التوكنات عبر Android Keystore (AES-256-GCM) وإصلاح قواعد النسخ الاحتياطي.
+            - حماية SSRF وDNS Rebinding وفرض TLS 1.2+ ومنع Cleartext HTTP في جميع الطلبات.
+            - تبديل خوادم Piped تلقائياً (Failover) مع Circuit Breaker ومهلات محددة.
+            - نظام الترجمة النصية (WebVTT) وواجهة خط أنابيب الدبلجة الصوتية مع خفض الخلفية (Audio Ducking).
+            - تبديل فوري للغة (RTL/LTR) دون إعادة تشغيل، وتحسين تباين الألوان لمعايير WCAG AA+.
+            - فلاتر الآداب (إخفاء Shorts، حجب القنوات، الكلمات المحظورة، الإبلاغ) وتنظيف الكاش تلقائياً.
           files: app/build/outputs/apk/debug/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

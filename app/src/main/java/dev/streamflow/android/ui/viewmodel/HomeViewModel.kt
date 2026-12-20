@@ -1,8 +1,11 @@
 package dev.streamflow.android.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.streamflow.android.R
 import dev.streamflow.android.data.model.StreamItem
 import dev.streamflow.android.data.repository.VideoRepository
 import dev.streamflow.android.utils.PreferencesManager
@@ -10,7 +13,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class HomeUiState(
+data class TabFeedState(
     val videos: List<StreamItem> = emptyList(),
     val isLoading: Boolean = true,
     val error: String? = null
@@ -18,61 +21,47 @@ data class HomeUiState(
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val repository: VideoRepository,
     private val prefs: PreferencesManager
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(HomeUiState())
-    val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+    private val _tabs = MutableStateFlow<Map<Int, TabFeedState>>(emptyMap())
+    val tabs: StateFlow<Map<Int, TabFeedState>> = _tabs.asStateFlow()
 
-    init {
-        loadTrending()
-    }
-
-    fun loadTrending() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
-            val region = prefs.trendingRegion.first()
-            repository.getTrending(region)
-                .onSuccess { videos ->
-                    _uiState.update { it.copy(videos = videos, isLoading = false) }
-                }
-                .onFailure { e ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            error = buildUserFriendlyError(e)
-                        )
-                    }
-                }
+    fun loadTab(pageIndex: Int, categoryQuery: String, forceRefresh: Boolean = false) {
+        val current = _tabs.value[pageIndex]
+        if (!forceRefresh && current != null && !current.isLoading && current.videos.isNotEmpty()) {
+            return
         }
-    }
 
-    fun loadCategory(query: String) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
-            repository.search(query = query, filter = "videos")
-                .onSuccess { searchResult ->
-                    _uiState.update { it.copy(videos = searchResult.items, isLoading = false) }
+            _tabs.update { it + (pageIndex to TabFeedState(isLoading = true)) }
+            val result = if (categoryQuery.isBlank()) {
+                val region = prefs.trendingRegion.first()
+                repository.getTrending(region)
+            } else {
+                repository.search(query = categoryQuery, filter = "videos").map { it.items }
+            }
+
+            result
+                .onSuccess { videos ->
+                    _tabs.update { it + (pageIndex to TabFeedState(videos = videos, isLoading = false)) }
                 }
                 .onFailure { e ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            error = buildUserFriendlyError(e)
-                        )
+                    _tabs.update {
+                        it + (pageIndex to TabFeedState(isLoading = false, error = buildUserFriendlyError(e)))
                     }
                 }
         }
     }
 
     private fun buildUserFriendlyError(e: Throwable): String {
+        val msg = e.message.orEmpty()
         return when {
-            e.message?.contains("429") == true || e.message?.contains("403") == true ->
-                "YouTube rate limited this request. Switch video source in Settings."
-            e.message?.contains("timeout") == true || e.message?.contains("connect") == true ->
-                "No internet connection. Please check your network."
-            else -> "Failed to load content: ${e.localizedMessage}"
+            msg.contains("429") || msg.contains("403") -> context.getString(R.string.error_rate_limited)
+            msg.contains("timeout", ignoreCase = true) -> context.getString(R.string.error_timeout)
+            else -> context.getString(R.string.error_load_content_generic)
         }
     }
 }

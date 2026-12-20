@@ -1,7 +1,7 @@
 <resources>
     <!-- App Name -->
     <string name="app_name">MuslimTube</string>
-    <string name="app_tagline">Assalamu Alaikum • Pure Ad-Free Viewing</string>
+    <string name="app_tagline">Assalamu Alaikum • Focused &amp; Beneficial Viewing</string>
 
     <!-- Navigation -->
     <string name="nav_home">Home</string>
@@ -25,6 +25,7 @@
     <string name="search_placeholder">Search videos, Quran, lectures, channels…</string>
     <string name="create">Create</string>
     <string name="delete">Delete</string>
+    <string name="report">Report</string>
 
     <!-- Video & Player -->
     <string name="views">views</string>
@@ -40,6 +41,8 @@
     <string name="like">Like</string>
     <string name="dislike">Dislike</string>
     <string name="quality">Quality</string>
+    <string name="subtitles">Subtitles</string>
+    <string name="subtitles_off">Off</string>
     <string name="speed">Speed</string>
     <string name="brightness">Brightness</string>
     <string name="volume">Volume</string>
@@ -55,6 +58,44 @@
     <string name="no_comments">No comments available</string>
     <string name="no_chapters">No chapters in this video</string>
     <string name="swipe_hint">Swipe left or right to switch tabs</string>
+
+    <!-- Dubbing & Translation -->
+    <string name="dubbing_button">Dubbing</string>
+    <string name="dubbing_active_badge">Dubbed</string>
+    <string name="dubbing_title">Translation &amp; Voice Dubbing</string>
+    <string name="dubbing_start">Start Voice Dubbing</string>
+    <string name="dubbing_stage_idle">Generate a synchronized translated voice track and subtitles via your secure dubbing backend.</string>
+    <string name="dubbing_server_required">Please configure a valid HTTPS Dubbing Server URL in Settings first.</string>
+    <string name="dubbing_stage_queued">Queued for processing…</string>
+    <string name="dubbing_stage_transcribing">Extracting speech &amp; timestamps (ASR)…</string>
+    <string name="dubbing_stage_translating">Translating with context…</string>
+    <string name="dubbing_stage_synthesizing">Synthesizing voice track (TTS)…</string>
+    <string name="dubbing_stage_mixing">Preparing audio ducking &amp; subtitles…</string>
+    <string name="dubbing_stage_ready">Dubbed track is ready. Choose audio mode below:</string>
+    <string name="dubbing_failed_generic">Dubbing could not be completed. Please try again.</string>
+    <string name="dubbing_audio_mode">Audio Track Mode</string>
+    <string name="audio_mode_original">Original Audio</string>
+    <string name="audio_mode_dubbed_mixed">Dubbed + Ducked Background</string>
+    <string name="audio_mode_dubbed_only">Dubbed Audio Only</string>
+    <string name="dubbing_voice_level">Dubbed Voice Level</string>
+    <string name="original_bg_level">Original Background Level</string>
+    <string name="dubbed_subtitles_label">Dubbing Subtitles (VTT)</string>
+
+    <!-- Moderation & Errors -->
+    <string name="moderation_dialog_title">Content Moderation</string>
+    <string name="moderation_dialog_desc">Hide channels you prefer not to see or record a content report.</string>
+    <string name="hide_channel">Hide This Channel</string>
+    <string name="report_content">Report Content</string>
+    <string name="channel_hidden_notice">Channel hidden from your feeds</string>
+    <string name="report_recorded_notice">Report noted</string>
+    <string name="error_unsafe_https_url">Invalid URL: HTTPS public address required</string>
+    <string name="error_invalid_video">Invalid video identifier</string>
+    <string name="error_no_safe_stream">No verified HTTPS stream available</string>
+    <string name="error_playback_generic">Playback interrupted. Please retry or switch source.</string>
+    <string name="error_rate_limited">Upstream rate limit reached. Switch source or instance in Settings.</string>
+    <string name="error_timeout">Connection timed out. Please check your internet.</string>
+    <string name="error_load_video_generic">Unable to load this video right now.</string>
+    <string name="error_load_content_generic">Unable to load content. Please try again.</string>
 
     <!-- Categories (Islamic + General) -->
     <string name="cat_all">All</string>
@@ -90,23 +131,35 @@
     <string name="settings_source">Video Source (Engine)</string>
     <string name="settings_source_mode">Extraction Source</string>
     <string name="source_direct">Direct from YouTube (Recommended)</string>
-    <string name="source_direct_desc">Fetches videos directly from YouTube without relying on Piped servers</string>
-    <string name="source_auto">Auto (Direct YouTube + Piped Fallback)</string>
-    <string name="source_auto_desc">Uses direct YouTube first and falls back to Piped if needed</string>
+    <string name="source_direct_desc">Fetches videos directly from YouTube with Piped failover</string>
+    <string name="source_auto">Auto (Direct + Piped Failover)</string>
+    <string name="source_auto_desc">Uses direct source first and rotates trusted Piped instances</string>
     <string name="source_piped">Piped Server Only</string>
-    <string name="source_piped_desc">Routes requests through a Piped privacy proxy instance</string>
+    <string name="source_piped_desc">Routes requests through a trusted HTTPS Piped instance</string>
 
     <string name="settings_network">Piped Network</string>
-    <string name="settings_piped_instance">Piped Instance URL</string>
+    <string name="settings_piped_instance">Piped Instance URL (HTTPS)</string>
     <string name="settings_piped_hint">https://pipedapi.kavin.rocks/</string>
     <string name="settings_piped_presets">Quick Instance Presets</string>
     <string name="settings_disable_proxy">Disable Piped Proxy</string>
-    <string name="settings_disable_proxy_desc">Stream media directly (faster, fixes buffering)</string>
+    <string name="settings_disable_proxy_desc">Stream media directly (faster, reduces buffering)</string>
+
+    <string name="settings_dubbing">Subtitles &amp; Voice Dubbing</string>
+    <string name="settings_dubbing_server">Dubbing Server URL (HTTPS)</string>
+    <string name="settings_dubbing_lang">Target Dubbing Language</string>
+
+    <string name="settings_moderation">Content Etiquette &amp; Filters</string>
+    <string name="settings_hide_shorts">Hide Shorts</string>
+    <string name="settings_hide_shorts_desc">Filter short-form distracting clips from feeds</string>
+    <string name="settings_safe_filter">Safe Content Filter</string>
+    <string name="settings_safe_filter_desc">Filter inappropriate titles and descriptions locally</string>
+    <string name="settings_blocked_keywords">Blocked Keywords</string>
+    <string name="settings_blocked_keywords_hint">Comma-separated keywords to hide</string>
 
     <string name="settings_playback">Playback &amp; Gestures</string>
     <string name="settings_quality">Default Quality</string>
     <string name="settings_autoplay">Autoplay</string>
-    <string name="settings_autoplay_desc">Automatically play next video</string>
+    <string name="settings_autoplay_desc">Automatically play video on load</string>
     <string name="settings_background">Background Playback</string>
     <string name="settings_background_desc">Keep playing audio when leaving the app</string>
     <string name="settings_pip">Picture in Picture (PiP)</string>
@@ -116,7 +169,7 @@
 
     <string name="settings_enhancements">Enhancements</string>
     <string name="settings_sponsorblock">SponsorBlock</string>
-    <string name="settings_sponsorblock_desc">Skip sponsored segments automatically</string>
+    <string name="settings_sponsorblock_desc">Allow skipping sponsor segments manually</string>
     <string name="settings_ryd">Return YouTube Dislike</string>
     <string name="settings_ryd_desc">Show dislike count on videos</string>
     <string name="settings_dearrow">DeArrow</string>
@@ -124,9 +177,9 @@
 
     <string name="settings_appearance">Appearance &amp; Language</string>
     <string name="settings_theme">Theme Mode</string>
-    <string name="theme_system">System Default</string>
-    <string name="theme_dark">Islamic Dark (Emerald)</string>
-    <string name="theme_light">Islamic Light (Ivory)</string>
+    <string name="theme_system">System</string>
+    <string name="theme_dark">Islamic Dark</string>
+    <string name="theme_light">Islamic Light</string>
     <string name="settings_dynamic_color">Dynamic Color (Material You)</string>
     <string name="settings_dynamic_color_desc">Use wallpaper colors instead of Emerald &amp; Gold</string>
     <string name="settings_language">App Language</string>
@@ -135,7 +188,9 @@
     <string name="lang_en">English</string>
     <string name="settings_region">Content Region</string>
 
-    <string name="settings_storage">Data &amp; Storage</string>
+    <string name="settings_storage">Data &amp; Sources</string>
     <string name="clear_watch_history">Clear Watch History</string>
     <string name="clear_search_history">Clear Search History</string>
+    <string name="settings_about_sources">Content Attribution &amp; Privacy</string>
+    <string name="settings_about_sources_desc">Streams and metadata are fetched directly from user-selected public sources or your own HTTPS dubbing server. Tokens are encrypted via Android Keystore.</string>
 </resources>

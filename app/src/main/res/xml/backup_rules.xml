@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Exclude sensitive tokens from backup -->
-    <exclude domain="sharedpref" path="streamflow_prefs.xml"/>
+    <exclude domain="sharedpref" path="streamflow_secure_tokens.xml" />
+    <exclude domain="file" path="datastore/streamflow_prefs.preferences_pb" />
 </full-backup-content>

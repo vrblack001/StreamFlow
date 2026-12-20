@@ -11,9 +11,10 @@ import dev.streamflow.android.data.local.entity.*
         LocalPlaylistEntity::class,
         LocalPlaylistVideoEntity::class,
         DownloadEntity::class,
-        SearchHistoryEntity::class
+        SearchHistoryEntity::class,
+        BlockedChannelEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class StreamFlowDatabase : RoomDatabase() {
@@ -22,4 +23,5 @@ abstract class StreamFlowDatabase : RoomDatabase() {
     abstract fun playlistDao(): LocalPlaylistDao
     abstract fun downloadDao(): DownloadDao
     abstract fun searchHistoryDao(): SearchHistoryDao
+    abstract fun blockedChannelDao(): BlockedChannelDao
 }

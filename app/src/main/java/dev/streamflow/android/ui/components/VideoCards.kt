@@ -9,11 +9,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import dev.streamflow.android.R
 import dev.streamflow.android.data.model.StreamItem
-import dev.streamflow.android.ui.theme.IslamicEmeraldLight
 import dev.streamflow.android.ui.theme.IslamicGold
 import dev.streamflow.android.utils.formatCount
 import dev.streamflow.android.utils.formatDuration
@@ -107,7 +108,7 @@ fun VideoCard(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "${item.uploaderName} • ${item.views.formatCount()} مشاهدة",
+                        text = "${item.uploaderName} • ${item.views.formatCount()} ${stringResource(R.string.views)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.clickable(onClick = onChannelClick),
@@ -181,7 +182,7 @@ fun VideoCardCompact(
                     maxLines = 1
                 )
                 Text(
-                    text = "${item.views.formatCount()} مشاهدة",
+                    text = "${item.views.formatCount()} ${stringResource(R.string.views)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

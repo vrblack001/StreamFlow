@@ -1,7 +1,7 @@
 <resources>
     <!-- اسم التطبيق -->
     <string name="app_name">مسلم توب</string>
-    <string name="app_tagline">السلام عليكم • مشاهدة نافعة بلا إعلانات</string>
+    <string name="app_tagline">السلام عليكم • مشاهدة نافعة وهادئة</string>
 
     <!-- التنقل -->
     <string name="nav_home">الرئيسية</string>
@@ -25,6 +25,7 @@
     <string name="search_placeholder">ابحث عن قرآن، دروس، مقاطع، قنوات…</string>
     <string name="create">إنشاء</string>
     <string name="delete">حذف</string>
+    <string name="report">إبلاغ</string>
 
     <!-- الفيديو والمشغل -->
     <string name="views">مشاهدة</string>
@@ -40,6 +41,8 @@
     <string name="like">أعجبني</string>
     <string name="dislike">لم يعجبني</string>
     <string name="quality">الجودة</string>
+    <string name="subtitles">الترجمة النصية</string>
+    <string name="subtitles_off">إيقاف</string>
     <string name="speed">السرعة</string>
     <string name="brightness">السطوع</string>
     <string name="volume">الصوت</string>
@@ -55,6 +58,44 @@
     <string name="no_comments">لا توجد تعليقات</string>
     <string name="no_chapters">لا توجد فصول لهذا الفيديو</string>
     <string name="swipe_hint">اسحب يميناً أو يساراً للتبديل بين التبويبات</string>
+
+    <!-- الدبلجة والترجمة -->
+    <string name="dubbing_button">دبلجة</string>
+    <string name="dubbing_active_badge">مدبلج</string>
+    <string name="dubbing_title">الترجمة والدبلجة الصوتية</string>
+    <string name="dubbing_start">بدء الدبلجة الصوتية</string>
+    <string name="dubbing_stage_idle">توليد مسار صوتي مدبلج متزامن وترجمة نصية عبر خادم الدبلجة الآمن.</string>
+    <string name="dubbing_server_required">يرجى إدخال رابط خادم الدبلجة (HTTPS) في الإعدادات أولاً.</string>
+    <string name="dubbing_stage_queued">المهمة في قائمة الانتظار…</string>
+    <string name="dubbing_stage_transcribing">جارٍ استخراج النص والتوقيت (ASR)…</string>
+    <string name="dubbing_stage_translating">جارٍ الترجمة السياقية…</string>
+    <string name="dubbing_stage_synthesizing">جارٍ توليد الصوت المدبلج (TTS)…</string>
+    <string name="dubbing_stage_mixing">جارٍ تجهيز المسار وخفض الخلفية…</string>
+    <string name="dubbing_stage_ready">المسار المدبلج جاهز. اختر وضع الصوت:</string>
+    <string name="dubbing_failed_generic">تعذر إكمال الدبلجة حالياً. يرجى المحاولة لاحقاً.</string>
+    <string name="dubbing_audio_mode">وضع المسار الصوتي</string>
+    <string name="audio_mode_original">الصوت الأصلي</string>
+    <string name="audio_mode_dubbed_mixed">مدبلج + خفض الصوت الأصلي</string>
+    <string name="audio_mode_dubbed_only">الصوت المدبلج فقط</string>
+    <string name="dubbing_voice_level">مستوى صوت الدبلجة</string>
+    <string name="original_bg_level">مستوى الخلفية الأصلية</string>
+    <string name="dubbed_subtitles_label">ترجمة الدبلجة (VTT)</string>
+
+    <!-- الضوابط والأخطاء -->
+    <string name="moderation_dialog_title">الضوابط والإبلاغ</string>
+    <string name="moderation_dialog_desc">يمكنك إخفاء هذه القناة من نتائجك أو تسجيل بلاغ عن المحتوى.</string>
+    <string name="hide_channel">إخفاء هذه القناة</string>
+    <string name="report_content">الإبلاغ عن المحتوى</string>
+    <string name="channel_hidden_notice">تم إخفاء القناة من موجزك</string>
+    <string name="report_recorded_notice">تم تسجيل البلاغ</string>
+    <string name="error_unsafe_https_url">رابط غير صالح: يلزم رابط HTTPS عام وآمن</string>
+    <string name="error_invalid_video">معرّف الفيديو غير صالح</string>
+    <string name="error_no_safe_stream">لا يتوفر رابط بث HTTPS آمن</string>
+    <string name="error_playback_generic">تعذر التشغيل. يرجى إعادة المحاولة أو تبديل المصدر.</string>
+    <string name="error_rate_limited">تم تقييد الطلبات مؤقتاً. جرّب تبديل الخادم في الإعدادات.</string>
+    <string name="error_timeout">انتهت مهلة الاتصال. تحقق من الإنترنت.</string>
+    <string name="error_load_video_generic">تعذر تحميل الفيديو حالياً.</string>
+    <string name="error_load_content_generic">تعذر تحميل المحتوى. يرجى المحاولة مجدداً.</string>
 
     <!-- التصنيفات الإسلامية والعامة -->
     <string name="cat_all">الكل</string>
@@ -89,24 +130,36 @@
     <!-- الإعدادات -->
     <string name="settings_source">مصدر الفيديوهات (المحرك)</string>
     <string name="settings_source_mode">طريقة جلب المقاطع</string>
-    <string name="source_direct">مباشرة من يوتيوب (موصى به)</string>
-    <string name="source_direct_desc">يجلب الفيديوهات والبث مباشرة من يوتيوب دون الاعتماد على خوادم Piped</string>
-    <string name="source_auto">تلقائي (يوتيوب مباشر + Piped احتياطي)</string>
-    <string name="source_auto_desc">يحاول من يوتيوب مباشرة أولاً وينتقل لخادم Piped عند الحاجة</string>
-    <string name="source_piped">عبر خادم Piped فقط</string>
-    <string name="source_piped_desc">يمرر الطلبات عبر خادم Piped للخصوصية</string>
+    <string name="source_direct">مباشرة (مع احتياطي Piped)</string>
+    <string name="source_direct_desc">يجلب البث مباشرة مع التبديل التلقائي لخوادم Piped الموثوقة عند الحاجة</string>
+    <string name="source_auto">تلقائي (يوتيوب مباشر + تبديل Piped)</string>
+    <string name="source_auto_desc">يحاول من المصدر المباشر أولاً وينتقل لقائمة خوادم Piped الآمنة</string>
+    <string name="source_piped">عبر خادم Piped الآمن فقط</string>
+    <string name="source_piped_desc">يمرر الطلبات عبر خوادم Piped المشفّرة (HTTPS)</string>
 
     <string name="settings_network">شبكة Piped</string>
-    <string name="settings_piped_instance">رابط خادم Piped</string>
+    <string name="settings_piped_instance">رابط خادم Piped (HTTPS)</string>
     <string name="settings_piped_hint">https://pipedapi.kavin.rocks/</string>
     <string name="settings_piped_presets">خوادم Piped جاهزة</string>
     <string name="settings_disable_proxy">تعطيل وكيل Piped</string>
-    <string name="settings_disable_proxy_desc">بث الفيديو مباشرةً (أسرع ويحل مشاكل التقطيع)</string>
+    <string name="settings_disable_proxy_desc">بث الفيديو مباشرةً (أسرع ويقلل التقطيع)</string>
+
+    <string name="settings_dubbing">الترجمة والدبلجة الصوتية</string>
+    <string name="settings_dubbing_server">رابط خادم الدبلجة (HTTPS)</string>
+    <string name="settings_dubbing_lang">لغة الدبلجة المستهدفة</string>
+
+    <string name="settings_moderation">الآداب وتصفية المحتوى</string>
+    <string name="settings_hide_shorts">إخفاء المقاطع القصيرة (Shorts)</string>
+    <string name="settings_hide_shorts_desc">إخفاء المقاطع السريعة المشتّتة من القوائم</string>
+    <string name="settings_safe_filter">مرشّح المحتوى الآمن</string>
+    <string name="settings_safe_filter_desc">تصفية العناوين والأوصاف غير الملائمة محلياً</string>
+    <string name="settings_blocked_keywords">كلمات محظورة</string>
+    <string name="settings_blocked_keywords_hint">أدخل كلمات مفصولة بفاصلة لإخفاء نتائجها</string>
 
     <string name="settings_playback">التشغيل والإيماءات</string>
     <string name="settings_quality">الجودة الافتراضية</string>
     <string name="settings_autoplay">التشغيل التلقائي</string>
-    <string name="settings_autoplay_desc">تشغيل الفيديو التالي تلقائياً</string>
+    <string name="settings_autoplay_desc">تشغيل الفيديو فور تحميله</string>
     <string name="settings_background">التشغيل في الخلفية</string>
     <string name="settings_background_desc">استمرار تشغيل الصوت عند الخروج من التطبيق</string>
     <string name="settings_pip">صورة داخل صورة (PiP)</string>
@@ -116,17 +169,17 @@
 
     <string name="settings_enhancements">الإضافات الذكية</string>
     <string name="settings_sponsorblock">SponsorBlock</string>
-    <string name="settings_sponsorblock_desc">تخطي المقاطع الإعلانية تلقائياً</string>
+    <string name="settings_sponsorblock_desc">إظهار زر تخطي الرعايات داخل المشغل</string>
     <string name="settings_ryd">Return YouTube Dislike</string>
-    <string name="settings_ryd_desc">إظهار عدد عدم الإعجاب</string>
+    <string name="settings_ryd_desc">إظهار إحصاءات عدم الإعجاب</string>
     <string name="settings_dearrow">DeArrow</string>
     <string name="settings_dearrow_desc">استبدال العناوين المبالغ فيها بعناوين واضحة</string>
 
     <string name="settings_appearance">المظهر واللغة</string>
     <string name="settings_theme">نمط السمة</string>
     <string name="theme_system">حسب النظام</string>
-    <string name="theme_dark">ليلي إسلامي (زمردي)</string>
-    <string name="theme_light">نهاري إسلامي (عاجي)</string>
+    <string name="theme_dark">ليلي إسلامي</string>
+    <string name="theme_light">نهاري إسلامي</string>
     <string name="settings_dynamic_color">الألوان الديناميكية (Material You)</string>
     <string name="settings_dynamic_color_desc">استخدام ألوان الخلفية بدلاً من السمة الإسلامية الخضراء والذهبية</string>
     <string name="settings_language">لغة التطبيق</string>
@@ -135,8 +188,10 @@
     <string name="lang_en">English</string>
     <string name="settings_region">منطقة المحتوى</string>
 
-    <!-- البيانات والتخزين -->
-    <string name="settings_storage">البيانات والتخزين</string>
+    <!-- البيانات والمصادر -->
+    <string name="settings_storage">البيانات والمصادر</string>
     <string name="clear_watch_history">مسح سجل المشاهدة</string>
     <string name="clear_search_history">مسح سجل البحث</string>
+    <string name="settings_about_sources">المصادر والخصوصية</string>
+    <string name="settings_about_sources_desc">يتم جلب البث والبيانات عبر المصادر المفتوحة أو خادم الدبلجة الآمن (HTTPS) الذي يحدده المستخدم، وتُحفظ التوكنات مشفرة عبر Android Keystore.</string>
 </resources>

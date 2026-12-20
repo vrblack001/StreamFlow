@@ -13,17 +13,25 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dev.streamflow.android.BuildConfig
 import dev.streamflow.android.data.api.DeArrowService
+import dev.streamflow.android.data.api.DubbingApiService
 import dev.streamflow.android.data.api.PipedApiService
 import dev.streamflow.android.data.api.ReturnYouTubeDislikeService
 import dev.streamflow.android.data.api.SponsorBlockService
 import dev.streamflow.android.data.local.StreamFlowDatabase
+import dev.streamflow.android.data.local.dao.BlockedChannelDao
 import dev.streamflow.android.data.local.dao.DownloadDao
 import dev.streamflow.android.data.local.dao.LocalPlaylistDao
 import dev.streamflow.android.data.local.dao.SearchHistoryDao
 import dev.streamflow.android.data.local.dao.SubscriptionDao
 import dev.streamflow.android.data.local.dao.WatchHistoryDao
+import dev.streamflow.android.data.network.SafeDns
+import dev.streamflow.android.data.network.SafeRedirectInterceptor
+import dev.streamflow.android.utils.DynamicHostManager
 import dev.streamflow.android.utils.PreferencesManager
+import dev.streamflow.android.utils.SecureTokenStore
+import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -38,39 +46,49 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "st
 @InstallIn(SingletonComponent::class)
 object AppModule {
 
-    // ── OkHttpClient ─────────────────────────────────────────────────────
+    // ── Hardened OkHttpClient (TLS 1.2+, Anti-SSRF, Safe Redirects, Bounded Timeouts) ──
     @Provides
     @Singleton
     fun provideOkHttpClient(): OkHttpClient {
-        val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
-        }
-        return OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .addInterceptor(logging)
+        val builder = OkHttpClient.Builder()
+            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
+            .dns(SafeDns)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(25, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
-            .build()
+            .addInterceptor(SafeRedirectInterceptor())
+
+        if (BuildConfig.DEBUG) {
+            val logging = HttpLoggingInterceptor().apply {
+                level = HttpLoggingInterceptor.Level.BASIC
+                redactHeader("Authorization")
+                redactHeader("Cookie")
+            }
+            builder.addInterceptor(logging)
+        }
+        return builder.build()
     }
 
-    // ── Piped API ────────────────────────────────────────────────────────
-    /**
-     * FIX: Base URL is sourced from DataStore so the user can switch
-     * Piped instances without reinstalling the app.
-     * Default fallback: pipedapi.kavin.rocks
-     */
+    // ── Piped API (Dynamic Host Rewriting for Instant Failover) ──────────
     @Provides
     @Singleton
     @Named("piped")
     fun providePipedRetrofit(
-        client: OkHttpClient,
-        prefsManager: PreferencesManager
+        baseClient: OkHttpClient,
+        hostManager: DynamicHostManager
     ): Retrofit {
-        val baseUrl = prefsManager.getPipedInstanceUrlSync()
+        val pipedClient = baseClient.newBuilder()
+            .apply {
+                interceptors().add(0, hostManager.rewritePipedInterceptor())
+            }
+            .build()
         return Retrofit.Builder()
-            .baseUrl(baseUrl)
-            .client(client)
+            .baseUrl("https://piped-placeholder.invalid/")
+            .client(pipedClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
     }
@@ -79,6 +97,33 @@ object AppModule {
     @Singleton
     fun providePipedService(@Named("piped") retrofit: Retrofit): PipedApiService =
         retrofit.create(PipedApiService::class.java)
+
+    // ── Dubbing & Translation API (Dynamic Host Rewriting) ───────────────
+    @Provides
+    @Singleton
+    @Named("dubbing")
+    fun provideDubbingRetrofit(
+        baseClient: OkHttpClient,
+        hostManager: DynamicHostManager
+    ): Retrofit {
+        val dubClient = baseClient.newBuilder()
+            .callTimeout(45, TimeUnit.SECONDS)
+            .readTimeout(35, TimeUnit.SECONDS)
+            .apply {
+                interceptors().add(0, hostManager.rewriteDubbingInterceptor())
+            }
+            .build()
+        return Retrofit.Builder()
+            .baseUrl("https://dubbing-placeholder.invalid/")
+            .client(dubClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideDubbingService(@Named("dubbing") retrofit: Retrofit): DubbingApiService =
+        retrofit.create(DubbingApiService::class.java)
 
     // ── SponsorBlock ─────────────────────────────────────────────────────
     @Provides
@@ -133,7 +178,7 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext ctx: Context): StreamFlowDatabase =
         Room.databaseBuilder(ctx, StreamFlowDatabase::class.java, "streamflow.db")
-            .fallbackToDestructiveMigration()   // safe for now; use migrations in production
+            .fallbackToDestructiveMigration()
             .build()
 
     @Provides
@@ -156,17 +201,22 @@ object AppModule {
     fun provideSearchHistoryDao(db: StreamFlowDatabase): SearchHistoryDao =
         db.searchHistoryDao()
 
-    // ── DataStore ────────────────────────────────────────────────────────
+    @Provides
+    fun provideBlockedChannelDao(db: StreamFlowDatabase): BlockedChannelDao =
+        db.blockedChannelDao()
+
+    // ── DataStore & PreferencesManager ───────────────────────────────────
     @Provides
     @Singleton
     fun provideDataStore(@ApplicationContext ctx: Context): DataStore<Preferences> =
         ctx.dataStore
 
-    // ── PreferencesManager ───────────────────────────────────────────────
     @Provides
     @Singleton
-    fun providePreferencesManager(@ApplicationContext ctx: Context): PreferencesManager =
-        PreferencesManager(ctx.dataStore)
+    fun providePreferencesManager(
+        dataStore: DataStore<Preferences>,
+        secureTokenStore: SecureTokenStore
+    ): PreferencesManager = PreferencesManager(dataStore, secureTokenStore)
 
     // ── ExoPlayer (non-singleton; released when PlayerViewModel clears) ──
     @Provides

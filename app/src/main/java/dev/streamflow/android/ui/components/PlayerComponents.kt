@@ -3,9 +3,10 @@ package dev.streamflow.android.ui.components
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
-import android.view.WindowManager
 import androidx.annotation.OptIn
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -13,6 +14,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.VolumeMute
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,34 +26,40 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
-import dev.streamflow.android.ui.theme.IslamicEmeraldLight
+import dev.streamflow.android.R
+import dev.streamflow.android.data.model.AudioTrackMode
+import dev.streamflow.android.data.model.DubbingStage
+import dev.streamflow.android.data.model.DubbingState
+import dev.streamflow.android.ui.theme.IslamicEmerald
+import dev.streamflow.android.ui.theme.IslamicEmeraldAccessible
 import dev.streamflow.android.ui.theme.IslamicGold
 import dev.streamflow.android.utils.formatDuration
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 /**
- * Modern StreamFlow / MuslimTube Player with complete gesture controls:
- * - Left vertical drag: Screen brightness adjustment
- * - Right vertical drag: System volume adjustment
- * - Horizontal drag: Video scrubbing / seek
- * - Double tap left: Rewind 10 seconds
- * - Double tap right: Forward 10 seconds
- * - Single tap: Toggle playback controls
+ * MuslimTube / StreamFlow Video Player with configurable gestures,
+ * subtitle rendering, and instant Original/Dubbed track indicator.
  */
 @OptIn(UnstableApi::class)
 @Composable
 fun StreamFlowPlayer(
     player: Player,
     isFullscreen: Boolean,
+    gesturesEnabled: Boolean,
+    dubbingState: DubbingState,
+    hasSubtitles: Boolean,
     onFullscreenToggle: () -> Unit,
     onPip: () -> Unit,
     onQualityClick: () -> Unit = {},
+    onSubtitlesClick: () -> Unit = {},
+    onDubbingClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -61,16 +71,12 @@ fun StreamFlowPlayer(
     var currentPositionMs by remember { mutableLongStateOf(player.currentPosition) }
     var durationMs by remember { mutableLongStateOf(player.duration.coerceAtLeast(1L)) }
 
-    // Gesture indicator states
     var gestureOverlayText by remember { mutableStateOf<String?>(null) }
-    var gestureIcon by remember { mutableStateOf(Icons.Default.VolumeUp) }
+    var gestureIcon by remember { mutableStateOf(Icons.AutoMirrored.Filled.VolumeUp) }
     var gestureProgress by remember { mutableFloatStateOf(0f) }
     var showGestureOverlay by remember { mutableStateOf(false) }
-
-    // Double tap feedback
     var showDoubleTapFeedback by remember { mutableStateOf<String?>(null) }
 
-    // Auto-hide controls
     LaunchedEffect(showControls) {
         if (showControls) {
             delay(4000)
@@ -78,7 +84,6 @@ fun StreamFlowPlayer(
         }
     }
 
-    // Dismiss gesture overlay after user stops dragging
     LaunchedEffect(showGestureOverlay) {
         if (showGestureOverlay) {
             delay(1500)
@@ -93,7 +98,6 @@ fun StreamFlowPlayer(
         }
     }
 
-    // Periodic time tracker for progress bar
     LaunchedEffect(player) {
         while (true) {
             currentPositionMs = player.currentPosition
@@ -116,7 +120,6 @@ fun StreamFlowPlayer(
     }
 
     Box(modifier = modifier.background(Color.Black)) {
-        // Native ExoPlayer Surface
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
@@ -125,13 +128,11 @@ fun StreamFlowPlayer(
                     setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
                 }
             },
-            update = { view ->
-                view.player = player
-            },
+            update = { view -> view.player = player },
             modifier = Modifier.fillMaxSize()
         )
 
-        // ── Gesture Detection Surface ─────────────────────────────────────
+        // Gesture Detection Surface
         var totalDragX by remember { mutableFloatStateOf(0f) }
         var totalDragY by remember { mutableFloatStateOf(0f) }
         var isHorizontalDrag by remember { mutableStateOf(false) }
@@ -140,26 +141,27 @@ fun StreamFlowPlayer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(gesturesEnabled) {
                     detectTapGestures(
-                        onTap = {
-                            showControls = !showControls
-                        },
+                        onTap = { showControls = !showControls },
                         onDoubleTap = { offset ->
+                            if (!gesturesEnabled) return@detectTapGestures
                             val isLeft = offset.x < size.width / 2f
                             if (isLeft) {
                                 val target = (player.currentPosition - 10_000L).coerceAtLeast(0L)
                                 player.seekTo(target)
-                                showDoubleTapFeedback = "-10s ⏪"
+                                showDoubleTapFeedback = "-10s"
                             } else {
-                                val target = (player.currentPosition + 10_000L).coerceAtMost(player.duration.coerceAtLeast(0L))
+                                val target = (player.currentPosition + 10_000L)
+                                    .coerceAtMost(player.duration.coerceAtLeast(0L))
                                 player.seekTo(target)
-                                showDoubleTapFeedback = "⏩ +10s"
+                                showDoubleTapFeedback = "+10s"
                             }
                         }
                     )
                 }
-                .pointerInput(Unit) {
+                .pointerInput(gesturesEnabled) {
+                    if (!gesturesEnabled) return@pointerInput
                     detectDragGestures(
                         onDragStart = {
                             totalDragX = 0f
@@ -180,23 +182,23 @@ fun StreamFlowPlayer(
                             }
 
                             if (isHorizontalDrag) {
-                                // Horizontal seek scrubbing
                                 val seekDeltaMs = (dragAmount.x * 150).toLong()
-                                seekTargetMs = (seekTargetMs + seekDeltaMs).coerceIn(0L, player.duration.coerceAtLeast(0L))
-                                gestureOverlayText = "${seekTargetMs.formatDuration()} / ${player.duration.formatDuration()}"
+                                seekTargetMs = (seekTargetMs + seekDeltaMs)
+                                    .coerceIn(0L, player.duration.coerceAtLeast(0L))
+                                gestureOverlayText =
+                                    "${seekTargetMs.formatDuration()} / ${player.duration.formatDuration()}"
                                 gestureIcon = if (dragAmount.x >= 0) Icons.Default.FastForward else Icons.Default.FastRewind
-                                gestureProgress = (seekTargetMs.toFloat() / player.duration.coerceAtLeast(1L)).coerceIn(0f, 1f)
+                                gestureProgress = (seekTargetMs.toFloat() / player.duration.coerceAtLeast(1L))
+                                    .coerceIn(0f, 1f)
                                 showGestureOverlay = true
                             } else if (absY > 15f) {
-                                val startX = change.position.x
-                                val isLeftSide = startX < size.width / 2f
-
+                                val isLeftSide = change.position.x < size.width / 2f
                                 if (isLeftSide) {
-                                    // Left side: Brightness
                                     activity?.let { act ->
                                         val lp = act.window.attributes
                                         val currentBrightness = if (lp.screenBrightness < 0) 0.5f else lp.screenBrightness
-                                        val newBrightness = (currentBrightness - (dragAmount.y / size.height)).coerceIn(0.01f, 1.0f)
+                                        val newBrightness = (currentBrightness - (dragAmount.y / size.height))
+                                            .coerceIn(0.01f, 1.0f)
                                         lp.screenBrightness = newBrightness
                                         act.window.attributes = lp
 
@@ -206,15 +208,16 @@ fun StreamFlowPlayer(
                                         showGestureOverlay = true
                                     }
                                 } else {
-                                    // Right side: Volume
                                     audioManager?.let { am ->
-                                        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                                         val currentVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
                                         val delta = -(dragAmount.y / (size.height / maxVol)).toInt()
                                         if (delta != 0) {
                                             val newVol = (currentVol + delta).coerceIn(0, maxVol)
                                             am.setStreamVolume(AudioManager.STREAM_MUSIC, newVol, 0)
-                                            gestureIcon = if (newVol == 0) Icons.Default.VolumeMute else Icons.Default.VolumeUp
+                                            gestureIcon = if (newVol == 0)
+                                                Icons.AutoMirrored.Filled.VolumeMute
+                                            else Icons.AutoMirrored.Filled.VolumeUp
                                             gestureProgress = newVol.toFloat() / maxVol
                                             gestureOverlayText = "${(gestureProgress * 100).toInt()}%"
                                             showGestureOverlay = true
@@ -224,16 +227,14 @@ fun StreamFlowPlayer(
                             }
                         },
                         onDragEnd = {
-                            if (isHorizontalDrag) {
-                                player.seekTo(seekTargetMs)
-                            }
+                            if (isHorizontalDrag) player.seekTo(seekTargetMs)
                             isHorizontalDrag = false
                         }
                     )
                 }
         )
 
-        // ── Gesture Feedback Overlay ──────────────────────────────────────
+        // Gesture Feedback Overlay
         AnimatedVisibility(
             visible = showGestureOverlay,
             enter = fadeIn(),
@@ -241,7 +242,7 @@ fun StreamFlowPlayer(
             modifier = Modifier.align(Alignment.Center)
         ) {
             Surface(
-                color = Color.Black.copy(alpha = 0.75f),
+                color = Color.Black.copy(alpha = 0.78f),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Column(
@@ -249,23 +250,11 @@ fun StreamFlowPlayer(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        gestureIcon,
-                        contentDescription = null,
-                        tint = IslamicGold,
-                        modifier = Modifier.size(36.dp)
-                    )
-                    Text(
-                        text = gestureOverlayText ?: "",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White
-                    )
+                    Icon(gestureIcon, contentDescription = null, tint = IslamicGold, modifier = Modifier.size(36.dp))
+                    Text(text = gestureOverlayText ?: "", style = MaterialTheme.typography.titleMedium, color = Color.White)
                     LinearProgressIndicator(
                         progress = { gestureProgress },
-                        modifier = Modifier
-                            .width(100.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp)),
+                        modifier = Modifier.width(100.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
                         color = IslamicGold,
                         trackColor = Color.White.copy(alpha = 0.3f)
                     )
@@ -273,10 +262,10 @@ fun StreamFlowPlayer(
             }
         }
 
-        // Double tap feedback animation
+        // Double tap feedback
         showDoubleTapFeedback?.let { feedback ->
             Surface(
-                color = Color.Black.copy(alpha = 0.7f),
+                color = Color.Black.copy(alpha = 0.72f),
                 shape = CircleShape,
                 modifier = Modifier.align(Alignment.Center)
             ) {
@@ -289,7 +278,7 @@ fun StreamFlowPlayer(
             }
         }
 
-        // ── Complete Player Controls Overlay ──────────────────────────────
+        // Player Controls Overlay
         AnimatedVisibility(
             visible = showControls,
             enter = fadeIn(),
@@ -299,90 +288,121 @@ fun StreamFlowPlayer(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(Color.Black.copy(alpha = 0.48f))
             ) {
-                // Top controls: Quality, PiP, Fullscreen
+                // Top controls: Dubbing, Subtitles, Quality, PiP, Fullscreen
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.End,
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onQualityClick) {
-                        Icon(
-                            Icons.Default.HighQuality,
-                            contentDescription = "Quality",
-                            tint = Color.White
+                    // Dubbing status chip
+                    AssistChip(
+                        onClick = onDubbingClick,
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.RecordVoiceOver,
+                                contentDescription = null,
+                                tint = IslamicGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            val badge = when {
+                                dubbingState.stage == DubbingStage.READY &&
+                                    dubbingState.activeAudioMode != AudioTrackMode.ORIGINAL ->
+                                    stringResource(R.string.dubbing_active_badge)
+                                dubbingState.stage in setOf(
+                                    DubbingStage.QUEUED,
+                                    DubbingStage.TRANSCRIBING,
+                                    DubbingStage.TRANSLATING,
+                                    DubbingStage.SYNTHESIZING,
+                                    DubbingStage.MIXING
+                                ) -> "${dubbingState.progress}%"
+                                else -> stringResource(R.string.dubbing_button)
+                            }
+                            Text(badge, color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        },
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = Color.Black.copy(alpha = 0.55f)
                         )
-                    }
-                    IconButton(onClick = onPip) {
-                        Icon(
-                            Icons.Default.PictureInPicture,
-                            contentDescription = "PiP",
-                            tint = Color.White
-                        )
-                    }
-                    IconButton(onClick = onFullscreenToggle) {
-                        Icon(
-                            if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                            contentDescription = "Fullscreen",
-                            tint = Color.White
-                        )
+                    )
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (hasSubtitles) {
+                            IconButton(onClick = onSubtitlesClick) {
+                                Icon(
+                                    Icons.Default.Subtitles,
+                                    contentDescription = stringResource(R.string.subtitles),
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                        IconButton(onClick = onQualityClick) {
+                            Icon(
+                                Icons.Default.HighQuality,
+                                contentDescription = stringResource(R.string.quality),
+                                tint = Color.White
+                            )
+                        }
+                        IconButton(onClick = onPip) {
+                            Icon(
+                                Icons.Default.PictureInPicture,
+                                contentDescription = stringResource(R.string.settings_pip),
+                                tint = Color.White
+                            )
+                        }
+                        IconButton(onClick = onFullscreenToggle) {
+                            Icon(
+                                if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                contentDescription = null,
+                                tint = Color.White
+                            )
+                        }
                     }
                 }
 
-                // Center playback controls: -10s • Play/Pause • +10s
+                // Center playback controls
                 Row(
                     modifier = Modifier.align(Alignment.Center),
                     horizontalArrangement = Arrangement.spacedBy(28.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = {
-                            player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
-                        }
+                        onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) }
                     ) {
-                        Icon(
-                            Icons.Default.Replay10,
-                            contentDescription = "Rewind 10s",
-                            tint = Color.White,
-                            modifier = Modifier.size(40.dp)
-                        )
+                        Icon(Icons.Default.Replay10, contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
                     }
 
                     IconButton(
-                        onClick = {
-                            if (isPlaying) player.pause() else player.play()
-                        },
+                        onClick = { if (isPlaying) player.pause() else player.play() },
                         modifier = Modifier
-                            .size(68.dp)
-                            .background(IslamicEmeraldLight.copy(alpha = 0.85f), CircleShape)
+                            .size(64.dp)
+                            .background(IslamicEmeraldAccessible.copy(alpha = 0.92f), CircleShape)
                     ) {
                         Icon(
                             if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = "Play/Pause",
+                            contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(42.dp)
                         )
                     }
 
                     IconButton(
                         onClick = {
-                            player.seekTo((player.currentPosition + 10_000L).coerceAtMost(player.duration.coerceAtLeast(0L)))
+                            player.seekTo(
+                                (player.currentPosition + 10_000L).coerceAtMost(player.duration.coerceAtLeast(0L))
+                            )
                         }
                     ) {
-                        Icon(
-                            Icons.Default.Forward10,
-                            contentDescription = "Forward 10s",
-                            tint = Color.White,
-                            modifier = Modifier.size(40.dp)
-                        )
+                        Icon(Icons.Default.Forward10, contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
                     }
                 }
 
-                // Bottom bar: current time • progress bar • duration
+                // Bottom progress bar
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -393,28 +413,18 @@ fun StreamFlowPlayer(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = currentPositionMs.formatDuration(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White
-                        )
-                        Text(
-                            text = durationMs.formatDuration(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White
-                        )
+                        Text(currentPositionMs.formatDuration(), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                        Text(durationMs.formatDuration(), style = MaterialTheme.typography.labelSmall, color = Color.White)
                     }
 
                     val progressFraction = (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                     Slider(
                         value = progressFraction,
-                        onValueChange = { frac ->
-                            player.seekTo((frac * durationMs).toLong())
-                        },
+                        onValueChange = { frac -> player.seekTo((frac * durationMs).toLong()) },
                         colors = SliderDefaults.colors(
                             thumbColor = IslamicGold,
-                            activeTrackColor = IslamicEmeraldLight,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                            activeTrackColor = IslamicEmerald,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.35f)
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -424,11 +434,11 @@ fun StreamFlowPlayer(
     }
 }
 
-/** SponsorBlock skip banner */
+/** High-contrast SponsorBlock skip banner (WCAG AA+) */
 @Composable
 fun SponsorSkipBanner(category: String, onSkip: () -> Unit) {
     Surface(
-        color = IslamicEmeraldLight.copy(alpha = 0.95f),
+        color = IslamicEmeraldAccessible,
         shape = RoundedCornerShape(8.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -440,7 +450,7 @@ fun SponsorSkipBanner(category: String, onSkip: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "⏭ ${category.replaceFirstChar { it.uppercase() }}",
+                text = category.replaceFirstChar { it.uppercase() },
                 color = Color.White,
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -448,23 +458,21 @@ fun SponsorSkipBanner(category: String, onSkip: () -> Unit) {
                 onClick = onSkip,
                 colors = ButtonDefaults.textButtonColors(contentColor = IslamicGold)
             ) {
-                Text("تخطي / Skip")
+                Text(stringResource(R.string.skip))
             }
         }
     }
 }
 
-/** Video action buttons row: Like, Dislike, Share, Download, Save */
+/** Video action buttons row: Dislike stats (RYD), Share, Dubbing, Report, Save */
 @Composable
 fun VideoActionsRow(
     likes: Long,
     dislikes: Long,
-    isSubscribed: Boolean,
-    onLike: () -> Unit,
-    onDislike: () -> Unit,
+    onDubbing: () -> Unit,
     onShare: () -> Unit,
-    onDownload: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onReport: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -473,27 +481,27 @@ fun VideoActionsRow(
         VideoActionButton(
             icon = Icons.Default.ThumbUp,
             label = likes.formatCompact(),
-            onClick = onLike
+            onClick = {}
         )
         VideoActionButton(
-            icon = Icons.Default.ThumbDown,
-            label = dislikes.formatCompact(),
-            onClick = onDislike
+            icon = Icons.Default.RecordVoiceOver,
+            label = stringResource(R.string.dubbing_button),
+            onClick = onDubbing
         )
         VideoActionButton(
             icon = Icons.Default.Share,
-            label = "مشاركة",
+            label = stringResource(R.string.share),
             onClick = onShare
         )
         VideoActionButton(
-            icon = Icons.Default.Download,
-            label = "تحميل",
-            onClick = onDownload
+            icon = Icons.AutoMirrored.Filled.PlaylistAdd,
+            label = stringResource(R.string.save_to_playlist),
+            onClick = onSave
         )
         VideoActionButton(
-            icon = Icons.Default.PlaylistAdd,
-            label = "حفظ",
-            onClick = onSave
+            icon = Icons.Default.Flag,
+            label = stringResource(R.string.report),
+            onClick = onReport
         )
     }
 }
@@ -518,5 +526,5 @@ private fun VideoActionButton(
 private fun Long.formatCompact(): String = when {
     this >= 1_000_000 -> "${"%.1f".format(this / 1_000_000.0)}M"
     this >= 1_000     -> "${"%.1f".format(this / 1_000.0)}K"
-    else              -> this.toString()
+    else              -> this.coerceAtLeast(0L).toString()
 }

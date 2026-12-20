@@ -1,9 +1,13 @@
 package dev.streamflow.android.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.streamflow.android.data.model.SearchResult
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.streamflow.android.R
+import dev.streamflow.android.data.local.dao.SearchHistoryDao
+import dev.streamflow.android.data.local.entity.SearchHistoryEntity
 import dev.streamflow.android.data.model.StreamItem
 import dev.streamflow.android.data.repository.VideoRepository
 import kotlinx.coroutines.*
@@ -21,7 +25,9 @@ data class SearchUiState(
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-    private val repository: VideoRepository
+    @ApplicationContext private val context: Context,
+    private val repository: VideoRepository,
+    private val searchHistoryDao: SearchHistoryDao
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -32,10 +38,20 @@ class SearchViewModel @Inject constructor(
 
     private var suggestionJob: Job? = null
 
+    init {
+        viewModelScope.launch {
+            searchHistoryDao.getRecentSearches().collect { history ->
+                _uiState.update { it.copy(searchHistory = history) }
+            }
+        }
+    }
+
     fun onQueryChanged(query: String) {
-        // Debounce suggestions: wait 300ms after last keystroke
         suggestionJob?.cancel()
-        if (query.length < 2) { _suggestions.value = emptyList(); return }
+        if (query.trim().length < 2) {
+            _suggestions.value = emptyList()
+            return
+        }
         suggestionJob = viewModelScope.launch {
             delay(300)
             repository.getSearchSuggestions(query)
@@ -44,10 +60,15 @@ class SearchViewModel @Inject constructor(
     }
 
     fun search(query: String, filter: String = "all") {
+        val clean = query.trim().take(120)
+        if (clean.isEmpty()) return
+
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null, results = emptyList()) }
             _suggestions.value = emptyList()
-            repository.search(query, filter)
+            searchHistoryDao.insert(SearchHistoryEntity(query = clean))
+
+            repository.search(clean, filter)
                 .onSuccess { result ->
                     _uiState.update {
                         it.copy(
@@ -57,8 +78,10 @@ class SearchViewModel @Inject constructor(
                         )
                     }
                 }
-                .onFailure { e ->
-                    _uiState.update { it.copy(isLoading = false, error = e.localizedMessage) }
+                .onFailure {
+                    _uiState.update {
+                        it.copy(isLoading = false, error = context.getString(R.string.error_load_content_generic))
+                    }
                 }
         }
     }
@@ -67,7 +90,7 @@ class SearchViewModel @Inject constructor(
         val nextpage = _uiState.value.nextpage ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingMore = true) }
-            repository.search(query, filter, nextpage)
+            repository.search(query.trim().take(120), filter, nextpage)
                 .onSuccess { result ->
                     _uiState.update { state ->
                         state.copy(
@@ -84,11 +107,11 @@ class SearchViewModel @Inject constructor(
     }
 
     fun clearSearch() {
-        _uiState.update { SearchUiState() }
+        _uiState.update { it.copy(results = emptyList(), error = null, nextpage = null, isLoading = false) }
         _suggestions.value = emptyList()
     }
 
     fun clearHistory() {
-        _uiState.update { it.copy(searchHistory = emptyList()) }
+        viewModelScope.launch { searchHistoryDao.clearAll() }
     }
 }

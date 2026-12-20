@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="sharedpref" path="streamflow_prefs.xml"/>
+        <exclude domain="sharedpref" path="streamflow_secure_tokens.xml" />
+        <exclude domain="file" path="datastore/streamflow_prefs.preferences_pb" />
     </cloud-backup>
     <device-transfer>
-        <include domain="database" path="streamflow.db"/>
+        <exclude domain="sharedpref" path="streamflow_secure_tokens.xml" />
+        <exclude domain="file" path="datastore/streamflow_prefs.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

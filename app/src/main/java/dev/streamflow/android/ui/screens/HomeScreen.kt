@@ -17,8 +17,9 @@ import androidx.navigation.NavController
 import dev.streamflow.android.R
 import dev.streamflow.android.ui.components.*
 import dev.streamflow.android.ui.navigation.Screen
-import dev.streamflow.android.ui.theme.IslamicGold
 import dev.streamflow.android.ui.viewmodel.HomeViewModel
+import dev.streamflow.android.ui.viewmodel.TabFeedState
+import dev.streamflow.android.utils.UrlSecurityValidator
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -27,7 +28,7 @@ fun HomeScreen(
     navController: NavController,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val tabsState by viewModel.tabs.collectAsState()
     val scope = rememberCoroutineScope()
 
     val categories = listOf(
@@ -45,30 +46,33 @@ fun HomeScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = stringResource(R.string.app_tagline),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = IslamicGold
-                        )
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.app_tagline),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { navController.navigate(Screen.Search.createRoute()) }) {
+                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
+                        }
+                        IconButton(onClick = { navController.navigate(Screen.Settings.route) }) {
+                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings))
+                        }
                     }
-                },
-                actions = {
-                    IconButton(onClick = { navController.navigate(Screen.Search.createRoute()) }) {
-                        Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
-                    }
-                    IconButton(onClick = { navController.navigate(Screen.Settings.route) }) {
-                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings))
-                    }
-                }
-            )
+                )
+                IslamicGeometricHeaderAccent()
+            }
         },
         bottomBar = {
             StreamFlowBottomBar(navController = navController, selectedRoute = Screen.Home.route)
@@ -79,7 +83,6 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // Category Tabs with horizontal scroll
             ScrollableTabRow(
                 selectedTabIndex = pagerState.currentPage,
                 edgePadding = 12.dp
@@ -87,54 +90,53 @@ fun HomeScreen(
                 categories.forEachIndexed { index, (label, _) ->
                     Tab(
                         selected = pagerState.currentPage == index,
-                        onClick = {
-                            scope.launch { pagerState.animateScrollToPage(index) }
-                        },
+                        onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
                         text = {
                             Text(
                                 text = label,
-                                color = if (pagerState.currentPage == index) IslamicGold else MaterialTheme.colorScheme.onSurface
+                                color = if (pagerState.currentPage == index)
+                                    MaterialTheme.colorScheme.secondary
+                                else
+                                    MaterialTheme.colorScheme.onSurface
                             )
                         }
                     )
                 }
             }
 
-            // Swipeable HorizontalPager for smooth gesture navigation between categories
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize()
             ) { page ->
                 val categoryQuery = categories[page].second
+                val pageState = tabsState[page] ?: TabFeedState(isLoading = true)
+
                 LaunchedEffect(page) {
-                    if (categoryQuery.isNotBlank()) {
-                        viewModel.loadCategory(categoryQuery)
-                    } else {
-                        viewModel.loadTrending()
-                    }
+                    viewModel.loadTab(page, categoryQuery)
                 }
 
                 when {
-                    uiState.isLoading -> LoadingIndicator()
-                    uiState.error != null -> ErrorView(
-                        message = uiState.error!!,
-                        onRetry = {
-                            if (categoryQuery.isNotBlank()) viewModel.loadCategory(categoryQuery)
-                            else viewModel.loadTrending()
-                        }
+                    pageState.isLoading -> LoadingIndicator()
+                    pageState.error != null -> ErrorView(
+                        message = pageState.error,
+                        onRetry = { viewModel.loadTab(page, categoryQuery, forceRefresh = true) }
                     )
                     else -> {
                         LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(0.dp),
                             contentPadding = PaddingValues(bottom = 12.dp)
                         ) {
-                            items(uiState.videos, key = { it.videoId + it.url }) { video ->
+                            items(pageState.videos, key = { "${it.videoId}_${it.url}" }) { video ->
                                 VideoCard(
                                     item = video,
-                                    onClick = { navController.navigate(Screen.Player.createRoute(video.videoId)) },
+                                    onClick = {
+                                        if (video.videoId.isNotBlank()) {
+                                            navController.navigate(Screen.Player.createRoute(video.videoId))
+                                        }
+                                    },
                                     onChannelClick = {
-                                        val channelId = video.uploaderUrl.substringAfterLast("/")
-                                        navController.navigate(Screen.Channel.createRoute(channelId))
+                                        UrlSecurityValidator.sanitizeChannelId(video.uploaderUrl)?.let { chId ->
+                                            navController.navigate(Screen.Channel.createRoute(chId))
+                                        }
                                     }
                                 )
                             }

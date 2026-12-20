@@ -5,20 +5,25 @@ import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.util.Rational
+import android.widget.Toast
 import androidx.annotation.OptIn
-import androidx.compose.animation.*
-import androidx.compose.foundation.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,11 +33,13 @@ import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import dev.streamflow.android.R
+import dev.streamflow.android.data.model.AudioTrackMode
+import dev.streamflow.android.data.model.DubbingStage
 import dev.streamflow.android.ui.components.*
 import dev.streamflow.android.ui.navigation.Screen
-import dev.streamflow.android.ui.theme.IslamicEmeraldLight
-import dev.streamflow.android.ui.theme.IslamicGold
+import dev.streamflow.android.ui.theme.IslamicEmeraldAccessible
 import dev.streamflow.android.ui.viewmodel.PlayerViewModel
+import dev.streamflow.android.utils.UrlSecurityValidator
 import dev.streamflow.android.utils.formatCount
 
 @OptIn(UnstableApi::class)
@@ -54,6 +61,14 @@ fun PlayerScreen(
         viewModel.loadVideo(videoId)
     }
 
+    LaunchedEffect(uiState.statusNotice) {
+        uiState.statusNotice?.let { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            viewModel.clearStatusNotice()
+            if (uiState.channelBlocked) navController.popBackStack()
+        }
+    }
+
     LaunchedEffect(isFullscreen) {
         activity?.requestedOrientation = if (isFullscreen)
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -67,10 +82,7 @@ fun PlayerScreen(
                 TopAppBar(
                     navigationIcon = {
                         IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back)
-                            )
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                         }
                     },
                     title = {
@@ -95,10 +107,12 @@ fun PlayerScreen(
                 .fillMaxSize()
                 .padding(if (isFullscreen) PaddingValues(0.dp) else paddingValues)
         ) {
-            // ── Video player surface with Gestures ─────────────────────────
             StreamFlowPlayer(
                 player = viewModel.player,
                 isFullscreen = isFullscreen,
+                gesturesEnabled = uiState.gesturesEnabled,
+                dubbingState = uiState.dubbingState,
+                hasSubtitles = uiState.subtitles.isNotEmpty(),
                 onFullscreenToggle = { isFullscreen = !isFullscreen },
                 onPip = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -109,9 +123,9 @@ fun PlayerScreen(
                         )
                     }
                 },
-                onQualityClick = {
-                    viewModel.showQualityDialog(true)
-                },
+                onQualityClick = { viewModel.showQualityDialog(true) },
+                onSubtitlesClick = { viewModel.showSubtitleDialog(true) },
+                onDubbingClick = { viewModel.showDubbingDialog(true) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
@@ -130,7 +144,6 @@ fun PlayerScreen(
                     uiState.stream != null -> {
                         val stream = uiState.stream!!
                         LazyColumn(modifier = Modifier.fillMaxSize()) {
-                            // Video Details & Actions
                             item {
                                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                                     if (uiState.showSponsorSkipBanner) {
@@ -156,21 +169,17 @@ fun PlayerScreen(
                                     )
                                     Spacer(Modifier.height(10.dp))
 
-                                    // Action buttons row
                                     VideoActionsRow(
                                         likes = stream.likes,
                                         dislikes = uiState.dislikes ?: stream.dislikes,
-                                        isSubscribed = uiState.isSubscribed,
-                                        onLike = { viewModel.like() },
-                                        onDislike = { viewModel.dislike() },
+                                        onDubbing = { viewModel.showDubbingDialog(true) },
                                         onShare = { viewModel.shareVideo(context, videoId) },
-                                        onDownload = { viewModel.showDownloadDialog() },
-                                        onSave = { viewModel.showPlaylistDialog(true) }
+                                        onSave = { viewModel.showPlaylistDialog(true) },
+                                        onReport = { viewModel.showReportDialog(true) }
                                     )
 
                                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
-                                    // Channel Row
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -181,23 +190,19 @@ fun PlayerScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clickable {
-                                                    val channelId = stream.uploaderUrl.substringAfterLast("/")
-                                                    navController.navigate(Screen.Channel.createRoute(channelId))
+                                                    UrlSecurityValidator.sanitizeChannelId(stream.uploaderUrl)?.let { chId ->
+                                                        navController.navigate(Screen.Channel.createRoute(chId))
+                                                    }
                                                 }
                                         ) {
                                             AsyncImage(
                                                 model = stream.uploaderAvatar,
                                                 contentDescription = null,
-                                                modifier = Modifier
-                                                    .size(42.dp)
-                                                    .clip(CircleShape)
+                                                modifier = Modifier.size(42.dp).clip(CircleShape)
                                             )
                                             Spacer(Modifier.width(12.dp))
                                             Column {
-                                                Text(
-                                                    text = stream.uploader,
-                                                    style = MaterialTheme.typography.titleSmall
-                                                )
+                                                Text(text = stream.uploader, style = MaterialTheme.typography.titleSmall)
                                             }
                                         }
 
@@ -207,15 +212,14 @@ fun PlayerScreen(
                                                 containerColor = if (uiState.isSubscribed)
                                                     MaterialTheme.colorScheme.surfaceVariant
                                                 else
-                                                    IslamicEmeraldLight
+                                                    IslamicEmeraldAccessible
                                             )
                                         ) {
                                             Text(
-                                                if (uiState.isSubscribed)
-                                                    stringResource(R.string.subscribed)
-                                                else
-                                                    stringResource(R.string.subscribe),
-                                                color = if (uiState.isSubscribed) MaterialTheme.colorScheme.onSurfaceVariant else androidx.compose.ui.graphics.Color.White
+                                                if (uiState.isSubscribed) stringResource(R.string.subscribed)
+                                                else stringResource(R.string.subscribe),
+                                                color = if (uiState.isSubscribed)
+                                                    MaterialTheme.colorScheme.onSurfaceVariant else Color.White
                                             )
                                         }
                                     }
@@ -232,7 +236,6 @@ fun PlayerScreen(
                                 }
                             }
 
-                            // Tabs: Related / Comments / Chapters
                             item {
                                 TabRow(selectedTabIndex = selectedTab) {
                                     Tab(
@@ -260,7 +263,11 @@ fun PlayerScreen(
                                 0 -> items(stream.relatedStreams, key = { it.videoId + it.url }) { related ->
                                     VideoCardCompact(
                                         item = related,
-                                        onClick = { navController.navigate(Screen.Player.createRoute(related.videoId)) }
+                                        onClick = {
+                                            if (related.videoId.isNotBlank()) {
+                                                navController.navigate(Screen.Player.createRoute(related.videoId))
+                                            }
+                                        }
                                     )
                                 }
                                 1 -> {
@@ -273,9 +280,7 @@ fun PlayerScreen(
                                             }
                                         }
                                     } else {
-                                        items(uiState.comments) { comment ->
-                                            CommentItem(comment = comment)
-                                        }
+                                        items(uiState.comments) { comment -> CommentItem(comment = comment) }
                                     }
                                 }
                                 2 -> {
@@ -287,10 +292,7 @@ fun PlayerScreen(
                                         }
                                     } else {
                                         items(stream.chapters) { chapter ->
-                                            ChapterItem(
-                                                chapter = chapter,
-                                                onClick = { viewModel.seekToChapter(chapter.start) }
-                                            )
+                                            ChapterItem(chapter = chapter, onClick = { viewModel.seekToChapter(chapter.start) })
                                         }
                                     }
                                 }
@@ -302,7 +304,7 @@ fun PlayerScreen(
         }
     }
 
-    // ── Quality Selection Dialog ──────────────────────────────────────────
+    // Quality Selection Dialog
     if (uiState.showQualityDialog) {
         AlertDialog(
             onDismissRequest = { viewModel.showQualityDialog(false) },
@@ -324,14 +326,171 @@ fun PlayerScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.showQualityDialog(false) }) {
-                    Text(stringResource(R.string.close))
-                }
+                TextButton(onClick = { viewModel.showQualityDialog(false) }) { Text(stringResource(R.string.close)) }
             }
         )
     }
 
-    // ── Playlist Selection Dialog ─────────────────────────────────────────
+    // Subtitles Selection Dialog
+    if (uiState.showSubtitleDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.showSubtitleDialog(false) },
+            title = { Text(stringResource(R.string.subtitles)) },
+            text = {
+                LazyColumn {
+                    item {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.subtitles_off)) },
+                            leadingContent = {
+                                RadioButton(
+                                    selected = uiState.selectedSubtitleIndex == -1,
+                                    onClick = { viewModel.selectSubtitleTrack(-1) }
+                                )
+                            },
+                            modifier = Modifier.clickable { viewModel.selectSubtitleTrack(-1) }
+                        )
+                    }
+                    itemsIndexed(uiState.subtitles) { idx, sub ->
+                        ListItem(
+                            headlineContent = { Text(sub.name.ifBlank { sub.code }) },
+                            leadingContent = {
+                                RadioButton(
+                                    selected = uiState.selectedSubtitleIndex == idx,
+                                    onClick = { viewModel.selectSubtitleTrack(idx) }
+                                )
+                            },
+                            modifier = Modifier.clickable { viewModel.selectSubtitleTrack(idx) }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.showSubtitleDialog(false) }) { Text(stringResource(R.string.close)) }
+            }
+        )
+    }
+
+    // Dubbing & Audio Mixing Dialog
+    if (uiState.showDubbingDialog) {
+        val dub = uiState.dubbingState
+        AlertDialog(
+            onDismissRequest = { viewModel.showDubbingDialog(false) },
+            title = { Text(stringResource(R.string.dubbing_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val stageLabel = when (dub.stage) {
+                        DubbingStage.IDLE           -> stringResource(R.string.dubbing_stage_idle)
+                        DubbingStage.NOT_CONFIGURED -> stringResource(R.string.dubbing_server_required)
+                        DubbingStage.QUEUED         -> stringResource(R.string.dubbing_stage_queued)
+                        DubbingStage.TRANSCRIBING   -> stringResource(R.string.dubbing_stage_transcribing)
+                        DubbingStage.TRANSLATING    -> stringResource(R.string.dubbing_stage_translating)
+                        DubbingStage.SYNTHESIZING   -> stringResource(R.string.dubbing_stage_synthesizing)
+                        DubbingStage.MIXING         -> stringResource(R.string.dubbing_stage_mixing)
+                        DubbingStage.READY          -> stringResource(R.string.dubbing_stage_ready)
+                        DubbingStage.FAILED         -> dub.error ?: stringResource(R.string.dubbing_failed_generic)
+                    }
+                    Text(stageLabel, style = MaterialTheme.typography.bodyMedium)
+
+                    if (dub.stage in setOf(
+                            DubbingStage.QUEUED,
+                            DubbingStage.TRANSCRIBING,
+                            DubbingStage.TRANSLATING,
+                            DubbingStage.SYNTHESIZING,
+                            DubbingStage.MIXING
+                        )
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { (dub.progress / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(onClick = { viewModel.cancelDubbing() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    } else if (dub.stage != DubbingStage.READY) {
+                        Button(onClick = { viewModel.startDubbing() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.dubbing_start))
+                        }
+                    }
+
+                    if (dub.stage == DubbingStage.NOT_CONFIGURED) {
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.showDubbingDialog(false)
+                                navController.navigate(Screen.Settings.route)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.settings))
+                        }
+                    }
+
+                    if (dub.stage == DubbingStage.READY) {
+                        HorizontalDivider()
+                        Text(stringResource(R.string.dubbing_audio_mode), style = MaterialTheme.typography.titleSmall)
+                        listOf(
+                            AudioTrackMode.ORIGINAL to R.string.audio_mode_original,
+                            AudioTrackMode.DUBBED_MIXED to R.string.audio_mode_dubbed_mixed,
+                            AudioTrackMode.DUBBED_ONLY to R.string.audio_mode_dubbed_only
+                        ).forEach { (mode, labelRes) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().clickable { viewModel.setAudioTrackMode(mode) }
+                            ) {
+                                RadioButton(
+                                    selected = dub.activeAudioMode == mode,
+                                    onClick = { viewModel.setAudioTrackMode(mode) }
+                                )
+                                Text(stringResource(labelRes))
+                            }
+                        }
+
+                        Text("${stringResource(R.string.dubbing_voice_level)}: ${(uiState.dubbingVolume * 100).toInt()}%")
+                        Slider(value = uiState.dubbingVolume, onValueChange = { viewModel.setDubbingVolume(it) })
+
+                        Text("${stringResource(R.string.original_bg_level)}: ${(uiState.originalDuckVolume * 100).toInt()}%")
+                        Slider(value = uiState.originalDuckVolume, onValueChange = { viewModel.setOriginalDuckVolume(it) })
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.showDubbingDialog(false) }) { Text(stringResource(R.string.close)) }
+            }
+        )
+    }
+
+    // Report / Hide Channel Moderation Dialog
+    if (uiState.showReportDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.showReportDialog(false) },
+            title = { Text(stringResource(R.string.moderation_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.moderation_dialog_desc), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(
+                        onClick = { viewModel.blockCurrentChannel() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Block, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.hide_channel))
+                    }
+                    Button(
+                        onClick = { viewModel.submitContentReport("inappropriate") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Flag, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.report_content))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.showReportDialog(false) }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+
+    // Playlist Selection Dialog
     if (uiState.showPlaylistDialog) {
         var newPlaylistName by remember { mutableStateOf("") }
         var isCreatingNew by remember { mutableStateOf(false) }
@@ -352,29 +511,24 @@ fun PlayerScreen(
                         Spacer(Modifier.height(8.dp))
                         Button(
                             onClick = {
-                                if (newPlaylistName.isNotBlank()) {
-                                    viewModel.createPlaylistAndAdd(newPlaylistName)
-                                }
+                                if (newPlaylistName.isNotBlank()) viewModel.createPlaylistAndAdd(newPlaylistName)
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(R.string.create))
-                        }
+                        ) { Text(stringResource(R.string.create)) }
                     } else {
                         LazyColumn {
                             items(uiState.playlists) { pl ->
                                 ListItem(
                                     headlineContent = { Text(pl.name) },
-                                    leadingContent = { Icon(Icons.Default.PlaylistPlay, contentDescription = null) },
+                                    leadingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null)
+                                    },
                                     modifier = Modifier.clickable { viewModel.addVideoToExistingPlaylist(pl.id) }
                                 )
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { isCreatingNew = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        OutlinedButton(onClick = { isCreatingNew = true }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.Add, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.new_playlist))
@@ -383,9 +537,7 @@ fun PlayerScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.showPlaylistDialog(false) }) {
-                    Text(stringResource(R.string.close))
-                }
+                TextButton(onClick = { viewModel.showPlaylistDialog(false) }) { Text(stringResource(R.string.close)) }
             }
         )
     }

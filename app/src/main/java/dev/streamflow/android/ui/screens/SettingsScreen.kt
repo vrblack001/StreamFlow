@@ -1,13 +1,17 @@
 package dev.streamflow.android.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -15,8 +19,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import dev.streamflow.android.R
-import dev.streamflow.android.ui.theme.IslamicGold
+import dev.streamflow.android.ui.components.IslamicGeometricHeaderAccent
 import dev.streamflow.android.ui.viewmodel.SettingsViewModel
+import dev.streamflow.android.utils.UrlSecurityValidator
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -25,35 +30,41 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val prefs by viewModel.prefs.collectAsState()
+    val urlError by viewModel.urlValidationError.collectAsState()
     val context = LocalContext.current
+
     var pipedUrl by remember(prefs.pipedUrl) { mutableStateOf(prefs.pipedUrl) }
+    var dubbingUrl by remember(prefs.dubbingServerUrl) { mutableStateOf(prefs.dubbingServerUrl) }
+    var blockedKeywords by remember(prefs.blockedKeywords) { mutableStateOf(prefs.blockedKeywords) }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back)
-                        )
-                    }
-                },
-                title = { Text(stringResource(R.string.settings)) },
-                actions = {
-                    TextButton(
-                        onClick = {
-                            viewModel.saveAllSettings(pipedUrl)
-                            Toast.makeText(context, context.getString(R.string.settings_saved), Toast.LENGTH_SHORT).show()
-                            navController.popBackStack()
+            Column {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                         }
-                    ) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = IslamicGold)
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.save), color = IslamicGold)
+                    },
+                    title = { Text(stringResource(R.string.settings)) },
+                    actions = {
+                        TextButton(
+                            onClick = {
+                                viewModel.saveAllSettings(pipedUrl, dubbingUrl, blockedKeywords) { ok ->
+                                    val msgRes = if (ok) R.string.settings_saved else R.string.error_unsafe_https_url
+                                    Toast.makeText(context, context.getString(msgRes), Toast.LENGTH_SHORT).show()
+                                    if (ok) navController.popBackStack()
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.save), color = MaterialTheme.colorScheme.secondary)
+                        }
                     }
-                }
-            )
+                )
+                IslamicGeometricHeaderAccent()
+            }
         }
     ) { padding ->
         LazyColumn(
@@ -63,14 +74,8 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // ── 1. Video Extraction Engine (New Feature) ─────────────────
-            item {
-                Text(
-                    stringResource(R.string.settings_source),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            // ── 1. Video Extraction Source ───────────────────────────────
+            item { SectionHeader(stringResource(R.string.settings_source)) }
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -80,48 +85,27 @@ fun SettingsScreen(
                         Text(stringResource(R.string.settings_source_mode), style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
 
-                        // Option 1: Direct YouTube
-                        Row(
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            RadioButton(
-                                selected = prefs.sourceMode == "direct",
-                                onClick = { viewModel.setSourceMode("direct") }
-                            )
-                            Column(Modifier.padding(start = 8.dp)) {
-                                Text(stringResource(R.string.source_direct), style = MaterialTheme.typography.bodyLarge)
-                                Text(stringResource(R.string.source_direct_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-
-                        // Option 2: Auto (Direct + Piped fallback)
-                        Row(
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                        ) {
-                            RadioButton(
-                                selected = prefs.sourceMode == "auto",
-                                onClick = { viewModel.setSourceMode("auto") }
-                            )
-                            Column(Modifier.padding(start = 8.dp)) {
-                                Text(stringResource(R.string.source_auto), style = MaterialTheme.typography.bodyLarge)
-                                Text(stringResource(R.string.source_auto_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-
-                        // Option 3: Piped Only
-                        Row(
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                        ) {
-                            RadioButton(
-                                selected = prefs.sourceMode == "piped",
-                                onClick = { viewModel.setSourceMode("piped") }
-                            )
-                            Column(Modifier.padding(start = 8.dp)) {
-                                Text(stringResource(R.string.source_piped), style = MaterialTheme.typography.bodyLarge)
-                                Text(stringResource(R.string.source_piped_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        listOf(
+                            Triple("direct", R.string.source_direct, R.string.source_direct_desc),
+                            Triple("auto", R.string.source_auto, R.string.source_auto_desc),
+                            Triple("piped", R.string.source_piped, R.string.source_piped_desc)
+                        ).forEach { (mode, titleRes, descRes) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.setSourceMode(mode) }
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                RadioButton(selected = prefs.sourceMode == mode, onClick = { viewModel.setSourceMode(mode) })
+                                Column(Modifier.padding(start = 8.dp)) {
+                                    Text(stringResource(titleRes), style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        stringResource(descRes),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -129,31 +113,49 @@ fun SettingsScreen(
             }
             item { HorizontalDivider() }
 
-            // ── 2. Piped Server Settings ──────────────────────────────────
-            item {
-                Text(
-                    stringResource(R.string.settings_network),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            // ── 2. Piped Network & Failover Presets ──────────────────────
+            item { SectionHeader(stringResource(R.string.settings_network)) }
             item {
                 OutlinedTextField(
                     value = pipedUrl,
-                    onValueChange = { pipedUrl = it },
+                    onValueChange = { pipedUrl = it; viewModel.clearUrlError() },
                     label = { Text(stringResource(R.string.settings_piped_instance)) },
                     placeholder = { Text(stringResource(R.string.settings_piped_hint)) },
+                    isError = urlError,
+                    supportingText = if (urlError) {
+                        { Text(stringResource(R.string.error_unsafe_https_url)) }
+                    } else null,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     trailingIcon = {
                         IconButton(onClick = {
-                            viewModel.savePipedUrl(pipedUrl)
-                            Toast.makeText(context, context.getString(R.string.settings_saved), Toast.LENGTH_SHORT).show()
+                            viewModel.savePipedUrl(pipedUrl) { ok ->
+                                val msgRes = if (ok) R.string.settings_saved else R.string.error_unsafe_https_url
+                                Toast.makeText(context, context.getString(msgRes), Toast.LENGTH_SHORT).show()
+                            }
                         }) {
                             Icon(Icons.Default.Save, contentDescription = stringResource(R.string.save))
                         }
                     }
                 )
+            }
+            item {
+                Text(stringResource(R.string.settings_piped_presets), style = MaterialTheme.typography.labelMedium)
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    items(UrlSecurityValidator.TRUSTED_PIPED_PRESETS) { preset ->
+                        FilterChip(
+                            selected = pipedUrl == preset,
+                            onClick = {
+                                pipedUrl = preset
+                                viewModel.savePipedUrl(preset)
+                            },
+                            label = { Text(preset.removePrefix("https://").trimEnd('/')) }
+                        )
+                    }
+                }
             }
             item {
                 SwitchPreference(
@@ -165,20 +167,73 @@ fun SettingsScreen(
             }
             item { HorizontalDivider() }
 
-            // ── 3. Playback & Gesture Settings ───────────────────────────
+            // ── 3. Dubbing & Translation Server ──────────────────────────
+            item { SectionHeader(stringResource(R.string.settings_dubbing)) }
             item {
-                Text(
-                    stringResource(R.string.settings_playback),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
+                OutlinedTextField(
+                    value = dubbingUrl,
+                    onValueChange = { dubbingUrl = it; viewModel.clearUrlError() },
+                    label = { Text(stringResource(R.string.settings_dubbing_server)) },
+                    placeholder = { Text("https://dub.example.com/") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+            }
+            item {
+                Text(stringResource(R.string.settings_dubbing_lang), style = MaterialTheme.typography.labelMedium)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    listOf("ar" to "العربية", "en" to "English", "fr" to "Français").forEach { (code, label) ->
+                        FilterChip(
+                            selected = prefs.dubbingTargetLang == code,
+                            onClick = { viewModel.setDubbingTargetLang(code) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+            item { HorizontalDivider() }
+
+            // ── 4. Islamic Content Moderation & Etiquette ────────────────
+            item { SectionHeader(stringResource(R.string.settings_moderation)) }
+            item {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_hide_shorts),
+                    subtitle = stringResource(R.string.settings_hide_shorts_desc),
+                    checked = prefs.hideShorts,
+                    onCheckedChange = { viewModel.setHideShorts(it) }
                 )
             }
             item {
                 SwitchPreference(
+                    title = stringResource(R.string.settings_safe_filter),
+                    subtitle = stringResource(R.string.settings_safe_filter_desc),
+                    checked = prefs.safeContentFilter,
+                    onCheckedChange = { viewModel.setSafeContentFilter(it) }
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = blockedKeywords,
+                    onValueChange = { blockedKeywords = it },
+                    label = { Text(stringResource(R.string.settings_blocked_keywords)) },
+                    placeholder = { Text(stringResource(R.string.settings_blocked_keywords_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 2
+                )
+            }
+            item { HorizontalDivider() }
+
+            // ── 5. Playback & Gestures ───────────────────────────────────
+            item { SectionHeader(stringResource(R.string.settings_playback)) }
+            item {
+                SwitchPreference(
                     title = stringResource(R.string.settings_gestures),
                     subtitle = stringResource(R.string.settings_gestures_desc),
-                    checked = true,
-                    onCheckedChange = {}
+                    checked = prefs.gesturesEnabled,
+                    onCheckedChange = { viewModel.setGesturesEnabled(it) }
                 )
             }
             item {
@@ -207,14 +262,8 @@ fun SettingsScreen(
             }
             item { HorizontalDivider() }
 
-            // ── 4. Smart Enhancements ────────────────────────────────────
-            item {
-                Text(
-                    stringResource(R.string.settings_enhancements),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            // ── 6. Enhancements ──────────────────────────────────────────
+            item { SectionHeader(stringResource(R.string.settings_enhancements)) }
             item {
                 SwitchPreference(
                     title = stringResource(R.string.settings_sponsorblock),
@@ -241,13 +290,45 @@ fun SettingsScreen(
             }
             item { HorizontalDivider() }
 
-            // ── 5. Appearance & Theme ────────────────────────────────────
+            // ── 7. Appearance & Live Language (i18n RTL/LTR) ─────────────
+            item { SectionHeader(stringResource(R.string.settings_appearance)) }
             item {
-                Text(
-                    stringResource(R.string.settings_appearance),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.labelMedium)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    listOf(
+                        "dark" to R.string.theme_dark,
+                        "light" to R.string.theme_light,
+                        "system" to R.string.theme_system
+                    ).forEach { (mode, labelRes) ->
+                        FilterChip(
+                            selected = prefs.themeMode == mode,
+                            onClick = { viewModel.setThemeMode(mode) },
+                            label = { Text(stringResource(labelRes)) }
+                        )
+                    }
+                }
+            }
+            item {
+                Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.labelMedium)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    listOf(
+                        "system" to R.string.lang_system,
+                        "ar" to R.string.lang_ar,
+                        "en" to R.string.lang_en
+                    ).forEach { (lang, labelRes) ->
+                        FilterChip(
+                            selected = prefs.language == lang,
+                            onClick = { viewModel.setLanguage(lang) },
+                            label = { Text(stringResource(labelRes)) }
+                        )
+                    }
+                }
             }
             item {
                 SwitchPreference(
@@ -257,14 +338,57 @@ fun SettingsScreen(
                     onCheckedChange = { viewModel.setDynamicColor(it) }
                 )
             }
+            item { HorizontalDivider() }
+
+            // ── 8. Storage & Sources Transparency ────────────────────────
+            item { SectionHeader(stringResource(R.string.settings_storage)) }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.clearWatchHistory()
+                            Toast.makeText(context, context.getString(R.string.history_cleared), Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.clear_watch_history))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.clearSearchHistory()
+                            Toast.makeText(context, context.getString(R.string.history_cleared), Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.clear_search_history))
+                    }
+                }
+            }
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(R.string.settings_about_sources), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            stringResource(R.string.settings_about_sources_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
             item {
                 Button(
                     onClick = {
-                        viewModel.saveAllSettings(pipedUrl)
-                        Toast.makeText(context, context.getString(R.string.settings_saved), Toast.LENGTH_SHORT).show()
-                        navController.popBackStack()
+                        viewModel.saveAllSettings(pipedUrl, dubbingUrl, blockedKeywords) { ok ->
+                            val msgRes = if (ok) R.string.settings_saved else R.string.error_unsafe_https_url
+                            Toast.makeText(context, context.getString(msgRes), Toast.LENGTH_SHORT).show()
+                            if (ok) navController.popBackStack()
+                        }
                     },
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Icon(Icons.Default.Save, contentDescription = null)
@@ -274,6 +398,15 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary
+    )
 }
 
 @Composable

@@ -173,8 +173,8 @@ fun SearchHistorySection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Recent Searches", style = MaterialTheme.typography.titleSmall)
-            TextButton(onClick = onClearHistory) { Text("Clear") }
+            Text(stringResource(R.string.recent_searches), style = MaterialTheme.typography.titleSmall)
+            TextButton(onClick = onClearHistory) { Text(stringResource(R.string.clear)) }
         }
         history.forEach { query ->
             ListItem(

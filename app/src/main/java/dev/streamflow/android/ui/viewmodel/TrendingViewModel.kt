@@ -1,8 +1,11 @@
 package dev.streamflow.android.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.streamflow.android.R
 import dev.streamflow.android.data.model.StreamItem
 import dev.streamflow.android.data.repository.VideoRepository
 import dev.streamflow.android.utils.PreferencesManager
@@ -18,6 +21,7 @@ data class TrendingUiState(
 
 @HiltViewModel
 class TrendingViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val repository: VideoRepository,
     private val prefs: PreferencesManager
 ) : ViewModel() {
@@ -32,7 +36,7 @@ class TrendingViewModel @Inject constructor(
             val region = prefs.trendingRegion.first()
             repository.getTrending(region)
                 .onSuccess { _uiState.update { s -> s.copy(videos = it, isLoading = false) } }
-                .onFailure { e -> _uiState.update { s -> s.copy(isLoading = false, error = e.localizedMessage) } }
+                .onFailure { _uiState.update { s -> s.copy(isLoading = false, error = context.getString(R.string.error_load_content_generic)) } }
         }
     }
 }

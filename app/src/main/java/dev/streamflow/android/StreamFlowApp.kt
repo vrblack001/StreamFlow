@@ -8,28 +8,22 @@ import coil.memory.MemoryCache
 import coil.request.CachePolicy
 import dagger.hilt.android.HiltAndroidApp
 import dev.streamflow.android.data.network.DownloaderImpl
+import dev.streamflow.android.service.CacheCleanupWorker
 import org.schabi.newpipe.extractor.NewPipe
-import javax.inject.Inject
 
 /**
- * StreamFlow Application class.
- *
- * FIX (NewPipe issue): NewPipe.init() must be called ONCE in Application.onCreate()
- * to prevent NetworkOnMainThreadException and multiple-init crashes.
+ * StreamFlow / MuslimTube Application class.
+ * Initializes NewPipeExtractor once and schedules periodic cache cleanup.
  */
 @HiltAndroidApp
 class StreamFlowApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
-        // Initialize NewPipeExtractor with our custom OkHttp downloader
         NewPipe.init(DownloaderImpl.getInstance())
+        CacheCleanupWorker.schedule(this)
     }
 
-    /**
-     * Global Coil ImageLoader with disk + memory cache.
-     * Thumbnails are cached aggressively to avoid redundant network calls.
-     */
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .memoryCache {
@@ -40,7 +34,7 @@ class StreamFlowApp : Application(), ImageLoaderFactory {
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizePercent(0.03)
+                    .maxSizeBytes(80L * 1024 * 1024)
                     .build()
             }
             .diskCachePolicy(CachePolicy.ENABLED)

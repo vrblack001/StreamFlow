@@ -5,11 +5,8 @@ import retrofit2.http.*
 
 /**
  * Piped REST API service.
- * Base URL is set at runtime from user preferences (supports custom instances).
- * Default: https://pipedapi.kavin.rocks
- *
- * FIX (LibreTube issue): instance URL is NOT hardcoded — users can switch to
- * any healthy community Piped instance from Settings.
+ * Dynamic target instance URL is rewritten per-request by DynamicPipedHostInterceptor
+ * to support instant instance failover without restarting the app.
  */
 interface PipedApiService {
 
@@ -17,7 +14,7 @@ interface PipedApiService {
     suspend fun getStreams(@Path("videoId") videoId: String): StreamResponse
 
     @GET("trending")
-    suspend fun getTrending(@Query("region") region: String = "US"): List<StreamItem>
+    suspend fun getTrending(@Query("region") region: String = "SA"): List<StreamItem>
 
     @GET("search")
     suspend fun search(
@@ -63,25 +60,25 @@ interface PipedApiService {
     @GET("suggestions")
     suspend fun getSearchSuggestions(@Query("query") query: String): List<String>
 
-    // ── Piped authenticated endpoints ──
+    // Authenticated endpoints pass token in Authorization header (never in URL query string)
     @POST("login")
     suspend fun login(@Body body: Map<String, String>): Map<String, String>
 
     @GET("feed")
-    suspend fun getFeed(@Query("authToken") token: String): List<StreamItem>
+    suspend fun getFeed(@Header("Authorization") authHeader: String): List<StreamItem>
 
     @GET("subscriptions")
-    suspend fun getSubscriptions(@Query("authToken") token: String): List<SubscriptionItem>
+    suspend fun getSubscriptions(@Header("Authorization") authHeader: String): List<SubscriptionItem>
 
     @POST("subscribe")
     suspend fun subscribe(
-        @Query("authToken") token: String,
+        @Header("Authorization") authHeader: String,
         @Body body: Map<String, String>
     )
 
     @POST("unsubscribe")
     suspend fun unsubscribe(
-        @Query("authToken") token: String,
+        @Header("Authorization") authHeader: String,
         @Body body: Map<String, String>
     )
 }

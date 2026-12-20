@@ -68,11 +68,15 @@ fun TrendingScreen(
                 items(uiState.videos, key = { it.videoId + it.url }) { video ->
                     VideoCard(
                         item = video,
-                        onClick = { navController.navigate(Screen.Player.createRoute(video.videoId)) },
+                        onClick = {
+                            if (video.videoId.isNotBlank()) {
+                                navController.navigate(Screen.Player.createRoute(video.videoId))
+                            }
+                        },
                         onChannelClick = {
-                            navController.navigate(
-                                Screen.Channel.createRoute(video.uploaderUrl.substringAfterLast("/"))
-                            )
+                            dev.streamflow.android.utils.UrlSecurityValidator.sanitizeChannelId(video.uploaderUrl)?.let { chId ->
+                                navController.navigate(Screen.Channel.createRoute(chId))
+                            }
                         }
                     )
                 }
@@ -465,7 +469,11 @@ fun ChannelScreen(
                     items(ch.relatedStreams, key = { it.videoId + it.url }) { video ->
                         VideoCard(
                             item = video,
-                            onClick = { navController.navigate(Screen.Player.createRoute(video.videoId)) },
+                            onClick = {
+                                if (video.videoId.isNotBlank()) {
+                                    navController.navigate(Screen.Player.createRoute(video.videoId))
+                                }
+                            },
                             onChannelClick = {}
                         )
                     }

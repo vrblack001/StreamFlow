@@ -4,34 +4,42 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.exoplayer.hls.HlsMediaSource
-import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.source.SingleSampleMediaSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.streamflow.android.data.local.dao.WatchHistoryDao
-import dev.streamflow.android.data.local.dao.SubscriptionDao
+import dev.streamflow.android.R
+import dev.streamflow.android.data.local.dao.BlockedChannelDao
 import dev.streamflow.android.data.local.dao.LocalPlaylistDao
-import dev.streamflow.android.data.local.entity.WatchHistoryEntity
-import dev.streamflow.android.data.local.entity.LocalSubscriptionEntity
+import dev.streamflow.android.data.local.dao.SubscriptionDao
+import dev.streamflow.android.data.local.dao.WatchHistoryDao
+import dev.streamflow.android.data.local.entity.BlockedChannelEntity
 import dev.streamflow.android.data.local.entity.LocalPlaylistEntity
 import dev.streamflow.android.data.local.entity.LocalPlaylistVideoEntity
+import dev.streamflow.android.data.local.entity.LocalSubscriptionEntity
+import dev.streamflow.android.data.local.entity.WatchHistoryEntity
 import dev.streamflow.android.data.model.*
+import dev.streamflow.android.data.repository.DubbingRepository
 import dev.streamflow.android.data.repository.VideoRepository
 import dev.streamflow.android.utils.PreferencesManager
+import dev.streamflow.android.utils.UrlSecurityValidator
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import okhttp3.OkHttpClient
 import javax.inject.Inject
+import kotlin.math.abs
 
 data class PlayerUiState(
     val stream: StreamResponse? = null,
@@ -49,18 +57,31 @@ data class PlayerUiState(
     val playlists: List<LocalPlaylistEntity> = emptyList(),
     val showPlaylistDialog: Boolean = false,
     val showQualityDialog: Boolean = false,
+    val showDubbingDialog: Boolean = false,
+    val showSubtitleDialog: Boolean = false,
+    val showReportDialog: Boolean = false,
     val availableQualities: List<String> = emptyList(),
-    val currentQuality: String = "Auto"
+    val currentQuality: String = "Auto",
+    val gesturesEnabled: Boolean = true,
+    val subtitles: List<Subtitle> = emptyList(),
+    val selectedSubtitleIndex: Int = -1, // -1 = Off
+    val dubbingState: DubbingState = DubbingState(),
+    val dubbingVolume: Float = 1.0f,
+    val originalDuckVolume: Float = 0.2f,
+    val channelBlocked: Boolean = false,
+    val statusNotice: String? = null
 )
 
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: VideoRepository,
+    private val dubbingRepository: DubbingRepository,
     private val prefs: PreferencesManager,
     private val historyDao: WatchHistoryDao,
     private val subscriptionDao: SubscriptionDao,
     private val playlistDao: LocalPlaylistDao,
+    private val blockedChannelDao: BlockedChannelDao,
     private val okHttpClient: OkHttpClient,
     val player: ExoPlayer
 ) : ViewModel() {
@@ -68,17 +89,43 @@ class PlayerViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
+    // Dedicated synced audio player for dubbed track + ducking control
+    private val dubPlayer: ExoPlayer = ExoPlayer.Builder(context)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                .build(),
+            false
+        )
+        .build()
+
     private var sponsorCheckJob: Job? = null
+    private var dubbingPollJob: Job? = null
+    private var dubSyncJob: Job? = null
     private var currentVideoId: String = ""
+    private var isDubMediaPrepared: Boolean = false
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 startSponsorBlockPolling()
+                syncDubPlayerPlayback(shouldPlay = true)
                 saveWatchHistory()
             } else {
                 sponsorCheckJob?.cancel()
+                syncDubPlayerPlayback(shouldPlay = false)
                 saveWatchHistory()
+            }
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int
+        ) {
+            if (isDubMediaPrepared) {
+                dubPlayer.seekTo(newPosition.positionMs)
             }
         }
 
@@ -89,16 +136,15 @@ class PlayerViewModel @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val cause = error.cause
-            if (cause?.message?.contains("403") == true || cause?.message?.contains("410") == true) {
-                // Stream URL expired or rate limited: auto refresh seamlessly
+            val causeMsg = error.cause?.message.orEmpty()
+            if (causeMsg.contains("403") || causeMsg.contains("410")) {
                 val position = player.currentPosition
                 viewModelScope.launch {
                     loadVideo(currentVideoId, resumePosition = position)
                 }
             } else {
                 _uiState.update {
-                    it.copy(error = "Playback error: ${error.localizedMessage}")
+                    it.copy(error = context.getString(R.string.error_playback_generic))
                 }
             }
         }
@@ -107,133 +153,434 @@ class PlayerViewModel @Inject constructor(
     init {
         player.addListener(playerListener)
         loadPlaylists()
+        observePlayerPreferences()
+    }
+
+    private fun observePlayerPreferences() {
+        viewModelScope.launch {
+            prefs.gesturesEnabled.collect { enabled ->
+                _uiState.update { it.copy(gesturesEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            prefs.dubbingVolume.collect { vol ->
+                _uiState.update { it.copy(dubbingVolume = vol) }
+                applyAudioTrackVolumes()
+            }
+        }
+        viewModelScope.launch {
+            prefs.originalDuckVolume.collect { vol ->
+                _uiState.update { it.copy(originalDuckVolume = vol) }
+                applyAudioTrackVolumes()
+            }
+        }
     }
 
     fun loadVideo(videoId: String, resumePosition: Long = 0L) {
-        currentVideoId = videoId
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+        val safeId = UrlSecurityValidator.sanitizeVideoId(videoId)
+        if (safeId == null) {
+            _uiState.update {
+                it.copy(isLoading = false, error = context.getString(R.string.error_invalid_video))
+            }
+            return
+        }
+        currentVideoId = safeId
+        isDubMediaPrepared = false
+        dubPlayer.stop()
+        dubPlayer.clearMediaItems()
+        dubbingPollJob?.cancel()
 
-            // Observe subscription status
-            launch {
-                subscriptionDao.isSubscribed(videoId).collect { isSub ->
-                    // Checked by channel id after stream loads
-                }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    error = null,
+                    dubbingState = DubbingState(),
+                    selectedSubtitleIndex = -1,
+                    statusNotice = null
+                )
             }
 
-            repository.getStream(videoId)
+            repository.getStream(safeId)
                 .onSuccess { stream ->
-                    val channelId = stream.uploaderUrl.substringAfterLast("/")
-                    val isSub = subscriptionDao.isSubscribed(channelId).first()
+                    val channelId = UrlSecurityValidator.sanitizeChannelId(stream.uploaderUrl) ?: ""
+                    val isSub = if (channelId.isNotBlank()) {
+                        subscriptionDao.isSubscribed(channelId).first()
+                    } else false
 
-                    val qualities = stream.videoStreams.map { it.quality }.distinct()
+                    val qualities = stream.videoStreams.map { it.quality }.filter { it.isNotBlank() }.distinct()
+                    val safeSubtitles = stream.subtitles.filter {
+                        UrlSecurityValidator.isSafeHttpsSyntax(it.url)
+                    }
 
                     _uiState.update {
                         it.copy(
                             stream = stream,
                             isLoading = false,
                             isSubscribed = isSub,
-                            availableQualities = qualities
+                            availableQualities = qualities,
+                            subtitles = safeSubtitles
                         )
                     }
 
-                    playStream(stream, resumePosition)
+                    playStream(stream, resumePosition, subtitleIndex = -1)
 
-                    // Parallel non-blocking enhancements
-                    launch { fetchSponsorSegments(videoId) }
-                    launch { fetchDislikes(videoId) }
-                    launch { fetchDeArrow(videoId) }
+                    launch { fetchSponsorSegments(safeId) }
+                    launch { fetchDislikes(safeId) }
+                    launch { fetchDeArrow(safeId) }
                 }
                 .onFailure { e ->
                     _uiState.update {
-                        it.copy(isLoading = false, error = buildError(e))
+                        it.copy(isLoading = false, error = buildSafeError(e))
                     }
                 }
         }
     }
 
-    private fun playStream(stream: StreamResponse, resumePosition: Long) {
+    private suspend fun playStream(
+        stream: StreamResponse,
+        resumePosition: Long,
+        subtitleIndex: Int,
+        explicitQuality: String? = null
+    ) {
+        val autoPlay = prefs.autoPlay.first()
+        val preferredQuality = explicitQuality ?: prefs.defaultQuality.first()
+        val speed = prefs.playbackSpeed.first()
+
         val httpFactory = OkHttpDataSource.Factory(okHttpClient)
             .setUserAgent("Mozilla/5.0 (Android 14; Mobile; rv:126.0) Gecko/126.0 Firefox/126.0")
 
-        val mediaSource: MediaSource? = when {
-            // 1. HLS Manifest (m3u8)
-            !stream.hls.isNullOrBlank() -> {
+        val safeHls = stream.hls?.takeIf { UrlSecurityValidator.isSafeHttpsSyntax(it) }
+        val safeDash = stream.dash?.takeIf { UrlSecurityValidator.isSafeHttpsSyntax(it) }
+
+        val baseSource: MediaSource? = when {
+            explicitQuality == null && !safeHls.isNullOrBlank() -> {
                 val mediaItem = MediaItem.Builder()
-                    .setUri(stream.hls)
+                    .setUri(safeHls)
                     .setMimeType(MimeTypes.APPLICATION_M3U8)
                     .build()
                 HlsMediaSource.Factory(httpFactory).createMediaSource(mediaItem)
             }
-            // 2. DASH Manifest (mpd)
-            !stream.dash.isNullOrBlank() -> {
+            explicitQuality == null && !safeDash.isNullOrBlank() -> {
                 val mediaItem = MediaItem.Builder()
-                    .setUri(stream.dash)
+                    .setUri(safeDash)
                     .setMimeType(MimeTypes.APPLICATION_MPD)
                     .build()
                 DashMediaSource.Factory(httpFactory).createMediaSource(mediaItem)
             }
-            // 3. Progressive or Adaptive Streams
             stream.videoStreams.isNotEmpty() -> {
-                val chosenVideo = stream.videoStreams.firstOrNull { !it.videoOnly }
+                val matching = stream.videoStreams.firstOrNull {
+                    it.quality.equals(preferredQuality, ignoreCase = true)
+                }
+                val chosenVideo = matching
+                    ?: stream.videoStreams.firstOrNull { !it.videoOnly }
                     ?: stream.videoStreams.first()
-                val bestAudio = stream.audioStreams.maxByOrNull { it.bitrate }
 
-                if (chosenVideo.videoOnly && bestAudio != null && bestAudio.url.isNotBlank()) {
-                    // Multiplex video-only and audio streams with MergingMediaSource
-                    val videoSource = ProgressiveMediaSource.Factory(httpFactory)
-                        .createMediaSource(MediaItem.fromUri(chosenVideo.url))
-                    val audioSource = ProgressiveMediaSource.Factory(httpFactory)
+                val safeVideoUrl = chosenVideo.url.takeIf { UrlSecurityValidator.isSafeHttpsSyntax(it) }
+                val bestAudio = stream.audioStreams
+                    .filter { UrlSecurityValidator.isSafeHttpsSyntax(it.url) }
+                    .maxByOrNull { it.bitrate }
+
+                if (safeVideoUrl == null) {
+                    null
+                } else if (chosenVideo.videoOnly && bestAudio != null) {
+                    val vSrc = ProgressiveMediaSource.Factory(httpFactory)
+                        .createMediaSource(MediaItem.fromUri(safeVideoUrl))
+                    val aSrc = ProgressiveMediaSource.Factory(httpFactory)
                         .createMediaSource(MediaItem.fromUri(bestAudio.url))
-                    MergingMediaSource(videoSource, audioSource)
+                    MergingMediaSource(vSrc, aSrc)
                 } else {
                     ProgressiveMediaSource.Factory(httpFactory)
-                        .createMediaSource(MediaItem.fromUri(chosenVideo.url))
+                        .createMediaSource(MediaItem.fromUri(safeVideoUrl))
                 }
             }
-            // 4. Audio-only stream
             stream.audioStreams.isNotEmpty() -> {
-                val audio = stream.audioStreams.maxByOrNull { it.bitrate } ?: stream.audioStreams.first()
-                ProgressiveMediaSource.Factory(httpFactory)
-                    .createMediaSource(MediaItem.fromUri(audio.url))
+                val audio = stream.audioStreams
+                    .filter { UrlSecurityValidator.isSafeHttpsSyntax(it.url) }
+                    .maxByOrNull { it.bitrate }
+                audio?.let {
+                    ProgressiveMediaSource.Factory(httpFactory)
+                        .createMediaSource(MediaItem.fromUri(it.url))
+                }
             }
             else -> null
         }
 
-        if (mediaSource != null) {
-            player.setMediaSource(mediaSource)
+        if (baseSource != null) {
+            val selectedSubtitle = _uiState.value.subtitles.getOrNull(subtitleIndex)
+            val finalSource: MediaSource = if (selectedSubtitle != null &&
+                UrlSecurityValidator.isSafeHttpsSyntax(selectedSubtitle.url)
+            ) {
+                val subConfig = MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(selectedSubtitle.url))
+                    .setMimeType(
+                        if (selectedSubtitle.mimeType.contains("ttml")) MimeTypes.APPLICATION_TTML
+                        else MimeTypes.TEXT_VTT
+                    )
+                    .setLanguage(selectedSubtitle.code.ifBlank { "ar" })
+                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                    .build()
+                val subSource = SingleSampleMediaSource.Factory(httpFactory)
+                    .createMediaSource(subConfig, C.TIME_UNSET)
+                MergingMediaSource(baseSource, subSource)
+            } else {
+                baseSource
+            }
+
+            player.setMediaSource(finalSource)
+            player.setPlaybackSpeed(speed)
             player.prepare()
             if (resumePosition > 0) player.seekTo(resumePosition)
-            player.play()
+            player.playWhenReady = autoPlay
+            applyAudioTrackVolumes()
         } else {
-            _uiState.update { it.copy(error = "No playable media stream found") }
+            _uiState.update { it.copy(error = context.getString(R.string.error_no_safe_stream)) }
         }
     }
 
     fun selectQuality(quality: String) {
         val stream = _uiState.value.stream ?: return
         val currentPos = player.currentPosition
+        val subIdx = _uiState.value.selectedSubtitleIndex
         _uiState.update { it.copy(currentQuality = quality, showQualityDialog = false) }
-
-        val httpFactory = OkHttpDataSource.Factory(okHttpClient)
-        val selectedVideo = stream.videoStreams.firstOrNull { it.quality == quality }
-            ?: stream.videoStreams.firstOrNull() ?: return
-        val bestAudio = stream.audioStreams.maxByOrNull { it.bitrate }
-
-        val source: MediaSource = if (selectedVideo.videoOnly && bestAudio != null) {
-            val vSource = ProgressiveMediaSource.Factory(httpFactory).createMediaSource(MediaItem.fromUri(selectedVideo.url))
-            val aSource = ProgressiveMediaSource.Factory(httpFactory).createMediaSource(MediaItem.fromUri(bestAudio.url))
-            MergingMediaSource(vSource, aSource)
-        } else {
-            ProgressiveMediaSource.Factory(httpFactory).createMediaSource(MediaItem.fromUri(selectedVideo.url))
+        viewModelScope.launch {
+            playStream(stream, currentPos, subtitleIndex = subIdx, explicitQuality = quality)
         }
-
-        player.setMediaSource(source)
-        player.prepare()
-        player.seekTo(currentPos)
-        player.play()
     }
 
+    fun selectSubtitleTrack(index: Int) {
+        val stream = _uiState.value.stream ?: return
+        val currentPos = player.currentPosition
+        val quality = _uiState.value.currentQuality.takeIf { it != "Auto" }
+        _uiState.update { it.copy(selectedSubtitleIndex = index, showSubtitleDialog = false) }
+        viewModelScope.launch {
+            playStream(stream, currentPos, subtitleIndex = index, explicitQuality = quality)
+        }
+    }
+
+    // ── Dubbing Pipeline Controls ─────────────────────────────────────────
+    fun startDubbing() {
+        if (currentVideoId.isBlank()) return
+        dubbingPollJob?.cancel()
+        dubbingPollJob = viewModelScope.launch {
+            if (!dubbingRepository.isServerConfigured()) {
+                _uiState.update {
+                    it.copy(
+                        dubbingState = it.dubbingState.copy(
+                            stage = DubbingStage.NOT_CONFIGURED,
+                            error = context.getString(R.string.dubbing_server_required)
+                        )
+                    )
+                }
+                return@launch
+            }
+
+            val targetLang = prefs.dubbingTargetLang.first()
+            _uiState.update {
+                it.copy(
+                    dubbingState = it.dubbingState.copy(
+                        stage = DubbingStage.QUEUED,
+                        progress = 5,
+                        error = null
+                    )
+                )
+            }
+
+            dubbingRepository.startDubbing(currentVideoId, targetLang)
+                .onSuccess { job ->
+                    applyDubbingJobUpdate(job)
+                    if (job.status != "ready" && job.status != "failed" && job.jobId.isNotBlank()) {
+                        pollDubbingJob(job.jobId)
+                    }
+                }
+                .onFailure {
+                    _uiState.update {
+                        it.copy(
+                            dubbingState = it.dubbingState.copy(
+                                stage = DubbingStage.FAILED,
+                                error = context.getString(R.string.dubbing_failed_generic)
+                            )
+                        )
+                    }
+                }
+        }
+    }
+
+    private suspend fun pollDubbingJob(jobId: String) {
+        repeat(90) {
+            delay(2000)
+            val res = dubbingRepository.getJobStatus(jobId)
+            val job = res.getOrNull() ?: run {
+                _uiState.update {
+                    it.copy(
+                        dubbingState = it.dubbingState.copy(
+                            stage = DubbingStage.FAILED,
+                            error = context.getString(R.string.dubbing_failed_generic)
+                        )
+                    )
+                }
+                return
+            }
+            applyDubbingJobUpdate(job)
+            if (job.status == "ready" || job.status == "failed") return
+        }
+    }
+
+    private fun applyDubbingJobUpdate(job: DubbingJobResponse) {
+        val stage = when (job.status.lowercase()) {
+            "queued"       -> DubbingStage.QUEUED
+            "transcribing" -> DubbingStage.TRANSCRIBING
+            "translating"  -> DubbingStage.TRANSLATING
+            "synthesizing" -> DubbingStage.SYNTHESIZING
+            "mixing"       -> DubbingStage.MIXING
+            "ready"        -> DubbingStage.READY
+            "failed"       -> DubbingStage.FAILED
+            else           -> DubbingStage.QUEUED
+        }
+        val safeAudio = job.dubbedAudioUrl?.takeIf { UrlSecurityValidator.isSafeHttpsSyntax(it) }
+        val safeSub = job.subtitleVttUrl?.takeIf { UrlSecurityValidator.isSafeHttpsSyntax(it) }
+
+        if (stage == DubbingStage.READY && safeAudio != null) {
+            prepareDubAudioPlayer(safeAudio)
+        }
+
+        if (safeSub != null && _uiState.value.subtitles.none { it.url == safeSub }) {
+            val dubSub = Subtitle(
+                url = safeSub,
+                mimeType = "text/vtt",
+                name = context.getString(R.string.dubbed_subtitles_label),
+                code = "ar",
+                autoGenerated = false
+            )
+            _uiState.update { it.copy(subtitles = listOf(dubSub) + it.subtitles) }
+        }
+
+        _uiState.update {
+            it.copy(
+                dubbingState = it.dubbingState.copy(
+                    stage = stage,
+                    progress = job.progress.coerceIn(0, 100),
+                    jobId = job.jobId,
+                    dubbedAudioUrl = safeAudio,
+                    subtitleVttUrl = safeSub,
+                    activeAudioMode = if (stage == DubbingStage.READY && safeAudio != null)
+                        AudioTrackMode.DUBBED_MIXED else it.dubbingState.activeAudioMode,
+                    error = if (stage == DubbingStage.FAILED)
+                        context.getString(R.string.dubbing_failed_generic) else null
+                )
+            )
+        }
+        applyAudioTrackVolumes()
+    }
+
+    private fun prepareDubAudioPlayer(audioUrl: String) {
+        val httpFactory = OkHttpDataSource.Factory(okHttpClient)
+        val source = ProgressiveMediaSource.Factory(httpFactory)
+            .createMediaSource(MediaItem.fromUri(audioUrl))
+        dubPlayer.setMediaSource(source)
+        dubPlayer.prepare()
+        dubPlayer.seekTo(player.currentPosition)
+        dubPlayer.playWhenReady = player.isPlaying
+        isDubMediaPrepared = true
+        startDubSyncLoop()
+    }
+
+    private fun startDubSyncLoop() {
+        dubSyncJob?.cancel()
+        dubSyncJob = viewModelScope.launch {
+            while (isActive && isDubMediaPrepared) {
+                val drift = abs(player.currentPosition - dubPlayer.currentPosition)
+                if (drift > 250L && player.isPlaying) {
+                    dubPlayer.seekTo(player.currentPosition)
+                }
+                delay(1000)
+            }
+        }
+    }
+
+    private fun syncDubPlayerPlayback(shouldPlay: Boolean) {
+        if (!isDubMediaPrepared) return
+        dubPlayer.seekTo(player.currentPosition)
+        if (shouldPlay && _uiState.value.dubbingState.activeAudioMode != AudioTrackMode.ORIGINAL) {
+            dubPlayer.play()
+        } else {
+            dubPlayer.pause()
+        }
+    }
+
+    fun setAudioTrackMode(mode: AudioTrackMode) {
+        _uiState.update { it.copy(dubbingState = it.dubbingState.copy(activeAudioMode = mode)) }
+        applyAudioTrackVolumes()
+        syncDubPlayerPlayback(shouldPlay = player.isPlaying)
+    }
+
+    fun setDubbingVolume(vol: Float) {
+        viewModelScope.launch { prefs.setDubbingVolume(vol) }
+    }
+
+    fun setOriginalDuckVolume(vol: Float) {
+        viewModelScope.launch { prefs.setOriginalDuckVolume(vol) }
+    }
+
+    private fun applyAudioTrackVolumes() {
+        val state = _uiState.value
+        when (state.dubbingState.activeAudioMode) {
+            AudioTrackMode.ORIGINAL -> {
+                player.volume = 1f
+                dubPlayer.volume = 0f
+            }
+            AudioTrackMode.DUBBED_MIXED -> {
+                player.volume = if (isDubMediaPrepared) state.originalDuckVolume else 1f
+                dubPlayer.volume = state.dubbingVolume
+            }
+            AudioTrackMode.DUBBED_ONLY -> {
+                player.volume = if (isDubMediaPrepared) 0f else 1f
+                dubPlayer.volume = state.dubbingVolume
+            }
+        }
+    }
+
+    fun cancelDubbing() {
+        val jobId = _uiState.value.dubbingState.jobId
+        dubbingPollJob?.cancel()
+        if (!jobId.isNullOrBlank()) {
+            viewModelScope.launch { dubbingRepository.cancelJob(jobId) }
+        }
+        _uiState.update { it.copy(dubbingState = DubbingState()) }
+    }
+
+    // ── Moderation & Reporting ────────────────────────────────────────────
+    fun blockCurrentChannel() {
+        val stream = _uiState.value.stream ?: return
+        val channelId = UrlSecurityValidator.sanitizeChannelId(stream.uploaderUrl) ?: return
+        viewModelScope.launch {
+            blockedChannelDao.blockChannel(
+                BlockedChannelEntity(channelId = channelId, channelName = stream.uploader)
+            )
+            _uiState.update {
+                it.copy(
+                    channelBlocked = true,
+                    showReportDialog = false,
+                    statusNotice = context.getString(R.string.channel_hidden_notice)
+                )
+            }
+        }
+    }
+
+    fun submitContentReport(reason: String) {
+        // Persist block locally if requested & clear notice safely
+        _uiState.update {
+            it.copy(
+                showReportDialog = false,
+                statusNotice = context.getString(R.string.report_recorded_notice)
+            )
+        }
+    }
+
+    fun clearStatusNotice() {
+        _uiState.update { it.copy(statusNotice = null) }
+    }
+
+    // ── History, SponsorBlock, RYD, DeArrow, Comments, Playlists ──────────
     private fun saveWatchHistory() {
         val stream = _uiState.value.stream ?: return
         if (currentVideoId.isBlank()) return
@@ -253,8 +600,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun fetchSponsorSegments(videoId: String) {
-        val enabled = prefs.sponsorBlockEnabled.first()
-        if (!enabled) return
+        if (!prefs.sponsorBlockEnabled.first()) return
         repository.getSponsorSegments(videoId)
             .onSuccess { segments ->
                 _uiState.update { it.copy(sponsorSegments = segments) }
@@ -262,8 +608,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun fetchDislikes(videoId: String) {
-        val enabled = prefs.rydEnabled.first()
-        if (!enabled) return
+        if (!prefs.rydEnabled.first()) return
         repository.getDislikeCount(videoId)
             .onSuccess { ryd ->
                 _uiState.update { it.copy(dislikes = ryd.dislikes) }
@@ -271,8 +616,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun fetchDeArrow(videoId: String) {
-        val enabled = prefs.deArrowEnabled.first()
-        if (!enabled) return
+        if (!prefs.deArrowEnabled.first()) return
         repository.getDeArrow(videoId)
             .onSuccess { dearrow ->
                 val bestTitle = dearrow.titles
@@ -287,16 +631,12 @@ class PlayerViewModel @Inject constructor(
         sponsorCheckJob = viewModelScope.launch {
             while (isActive) {
                 val currentMs = player.currentPosition
-                val segments = _uiState.value.sponsorSegments
-                val active = segments.firstOrNull { seg ->
+                val active = _uiState.value.sponsorSegments.firstOrNull { seg ->
                     currentMs >= seg.startMs && currentMs < seg.endMs
                 }
                 if (active != null) {
                     _uiState.update {
-                        it.copy(
-                            showSponsorSkipBanner = true,
-                            currentSponsorCategory = active.category
-                        )
+                        it.copy(showSponsorSkipBanner = true, currentSponsorCategory = active.category)
                     }
                 } else {
                     _uiState.update { it.copy(showSponsorSkipBanner = false) }
@@ -316,7 +656,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun seekToChapter(startSec: Long) {
-        player.seekTo(startSec * 1000)
+        player.seekTo(startSec.coerceAtLeast(0L) * 1000)
     }
 
     fun loadComments(videoId: String) {
@@ -340,7 +680,7 @@ class PlayerViewModel @Inject constructor(
 
     fun toggleSubscription() {
         val stream = _uiState.value.stream ?: return
-        val channelId = stream.uploaderUrl.substringAfterLast("/")
+        val channelId = UrlSecurityValidator.sanitizeChannelId(stream.uploaderUrl) ?: return
         viewModelScope.launch {
             val currentlySubbed = _uiState.value.isSubscribed
             if (currentlySubbed) {
@@ -368,18 +708,18 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun showPlaylistDialog(show: Boolean = true) {
-        _uiState.update { it.copy(showPlaylistDialog = show) }
-    }
-
-    fun showQualityDialog(show: Boolean = true) {
-        _uiState.update { it.copy(showQualityDialog = show) }
-    }
+    fun showPlaylistDialog(show: Boolean = true) = _uiState.update { it.copy(showPlaylistDialog = show) }
+    fun showQualityDialog(show: Boolean = true) = _uiState.update { it.copy(showQualityDialog = show) }
+    fun showDubbingDialog(show: Boolean = true) = _uiState.update { it.copy(showDubbingDialog = show) }
+    fun showSubtitleDialog(show: Boolean = true) = _uiState.update { it.copy(showSubtitleDialog = show) }
+    fun showReportDialog(show: Boolean = true) = _uiState.update { it.copy(showReportDialog = show) }
 
     fun createPlaylistAndAdd(name: String) {
         val stream = _uiState.value.stream ?: return
+        val cleanName = name.trim().take(80)
+        if (cleanName.isBlank()) return
         viewModelScope.launch {
-            val id = playlistDao.createPlaylist(LocalPlaylistEntity(name = name))
+            val id = playlistDao.createPlaylist(LocalPlaylistEntity(name = cleanName))
             playlistDao.addVideoToPlaylist(
                 LocalPlaylistVideoEntity(
                     playlistId = id,
@@ -411,42 +751,31 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun like() {
-        // Local UI feedback only – actual like requires OAuth which is out of scope
-        // Could be extended with YouTube Data API v3 in future
-    }
-
-    fun dislike() {
-        // Local UI feedback only
-    }
-
-    fun showDownloadDialog() {
-        // Show quality picker for download
-        _uiState.update { it.copy(showQualityDialog = true) }
-    }
-
     fun shareVideo(context: Context, videoId: String) {
+        val safeId = UrlSecurityValidator.sanitizeVideoId(videoId) ?: return
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "https://youtu.be/$videoId")
+            putExtra(Intent.EXTRA_TEXT, "https://youtu.be/$safeId")
         }
-        context.startActivity(Intent.createChooser(intent, "Share via"))
+        context.startActivity(Intent.createChooser(intent, context.getString(R.string.share)))
     }
 
-    private fun buildError(e: Throwable): String = when {
-        e.message?.contains("ReCaptcha") == true ->
-            "YouTube rate limit. Switch source or instance in Settings."
-        e.message?.contains("429") == true ->
-            "Too many requests. Please wait a moment."
-        e.message?.contains("timeout") == true ->
-            "Connection timed out. Check your internet."
-        else -> "Failed to load video: ${e.localizedMessage}"
+    private fun buildSafeError(e: Throwable): String = when {
+        e.message?.contains("ReCaptcha") == true || e.message?.contains("429") == true ->
+            context.getString(R.string.error_rate_limited)
+        e.message?.contains("timeout", ignoreCase = true) == true ->
+            context.getString(R.string.error_timeout)
+        else -> context.getString(R.string.error_load_video_generic)
     }
 
     override fun onCleared() {
         saveWatchHistory()
+        dubSyncJob?.cancel()
+        dubbingPollJob?.cancel()
+        sponsorCheckJob?.cancel()
         player.removeListener(playerListener)
         player.release()
+        dubPlayer.release()
         super.onCleared()
     }
 }

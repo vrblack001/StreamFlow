@@ -87,3 +87,18 @@ interface SearchHistoryDao {
     @Query("DELETE FROM search_history")
     suspend fun clearAll()
 }
+
+@Dao
+interface BlockedChannelDao {
+    @Query("SELECT channelId FROM blocked_channels")
+    fun getBlockedChannelIds(): Flow<List<String>>
+
+    @Query("SELECT * FROM blocked_channels ORDER BY blockedAt DESC")
+    fun getAllBlockedChannels(): Flow<List<BlockedChannelEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun blockChannel(channel: BlockedChannelEntity)
+
+    @Query("DELETE FROM blocked_channels WHERE channelId = :channelId")
+    suspend fun unblockChannel(channelId: String)
+}

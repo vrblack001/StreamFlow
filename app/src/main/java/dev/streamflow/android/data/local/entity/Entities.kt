@@ -63,3 +63,11 @@ data class SearchHistoryEntity(
     @PrimaryKey val query: String,
     val searchedAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "blocked_channels")
+data class BlockedChannelEntity(
+    @PrimaryKey val channelId: String,
+    val channelName: String = "",
+    val reason: String = "",
+    val blockedAt: Long = System.currentTimeMillis()
+)

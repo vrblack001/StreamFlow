@@ -82,8 +82,9 @@ data class StreamItem(
     val shortDescription: String? = null,
     val isShort: Boolean = false
 ) {
-    /** Extract YouTube video ID from /watch?v= URLs */
-    val videoId: String get() = url.substringAfterLast("=")
+    /** Extract sanitized 11-char YouTube video ID from item URL. */
+    val videoId: String
+        get() = dev.streamflow.android.utils.UrlSecurityValidator.sanitizeVideoId(url) ?: ""
 }
 
 data class Chapter(

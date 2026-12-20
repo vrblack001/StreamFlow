@@ -143,10 +143,15 @@ fun SearchScreen(
                         items(uiState.results, key = { it.videoId + it.url }) { video ->
                             VideoCard(
                                 item = video,
-                                onClick = { navController.navigate(Screen.Player.createRoute(video.videoId)) },
+                                onClick = {
+                                    if (video.videoId.isNotBlank()) {
+                                        navController.navigate(Screen.Player.createRoute(video.videoId))
+                                    }
+                                },
                                 onChannelClick = {
-                                    val channelId = video.uploaderUrl.substringAfterLast("/")
-                                    navController.navigate(Screen.Channel.createRoute(channelId))
+                                    dev.streamflow.android.utils.UrlSecurityValidator.sanitizeChannelId(video.uploaderUrl)?.let { channelId ->
+                                        navController.navigate(Screen.Channel.createRoute(channelId))
+                                    }
                                 }
                             )
                         }

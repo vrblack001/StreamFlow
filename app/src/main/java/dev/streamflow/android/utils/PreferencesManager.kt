@@ -3,67 +3,72 @@ package dev.streamflow.android.utils
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Centralized DataStore preferences manager.
- * Exposes reactive Flow-based reads and suspend-function writes.
- *
- * FIX (AI common issue): All settings use typed Keys, never raw String keys.
+ * Tokens are stored separately in [SecureTokenStore] (Android Keystore AES-256-GCM).
+ * All URLs written here are validated by [UrlSecurityValidator].
  */
 @Singleton
 class PreferencesManager @Inject constructor(
-    private val dataStore: DataStore<Preferences>
+    private val dataStore: DataStore<Preferences>,
+    private val secureTokenStore: SecureTokenStore
 ) {
     companion object {
-        // Source Mode: "direct" (YouTube direct), "auto" (Direct + Piped fallback), "piped" (Piped only)
+        // Source Mode: "direct" | "auto" | "piped"
         val SOURCE_MODE          = stringPreferencesKey("source_mode")
 
         // Network
         val PIPED_INSTANCE_URL   = stringPreferencesKey("piped_instance_url")
         val DISABLE_PIPED_PROXY  = booleanPreferencesKey("disable_piped_proxy")
 
-        // Playback
+        // Playback & Gestures
         val DEFAULT_QUALITY      = stringPreferencesKey("default_quality")
         val PLAYBACK_SPEED       = floatPreferencesKey("playback_speed")
         val AUTO_PLAY            = booleanPreferencesKey("auto_play")
         val BACKGROUND_PLAY      = booleanPreferencesKey("background_play")
         val PIP_ENABLED          = booleanPreferencesKey("pip_enabled")
+        val GESTURES_ENABLED     = booleanPreferencesKey("gestures_enabled")
 
-        // Enhancement toggles
-        val SPONSOR_BLOCK_ENABLED  = booleanPreferencesKey("sponsor_block_enabled")
-        val RYD_ENABLED            = booleanPreferencesKey("ryd_enabled")
-        val DEARROW_ENABLED        = booleanPreferencesKey("dearrow_enabled")
+        // Enhancements
+        val SPONSOR_BLOCK_ENABLED = booleanPreferencesKey("sponsor_block_enabled")
+        val RYD_ENABLED           = booleanPreferencesKey("ryd_enabled")
+        val DEARROW_ENABLED       = booleanPreferencesKey("dearrow_enabled")
 
-        // UI
-        val THEME_MODE             = stringPreferencesKey("theme_mode")          // system/light/dark
-        val DYNAMIC_COLOR          = booleanPreferencesKey("dynamic_color")
-        val LANGUAGE               = stringPreferencesKey("language")            // system/ar/en/...
-        val TRENDING_REGION        = stringPreferencesKey("trending_region")
+        // Dubbing & Subtitles
+        val DUBBING_SERVER_URL    = stringPreferencesKey("dubbing_server_url")
+        val DUBBING_TARGET_LANG   = stringPreferencesKey("dubbing_target_lang")
+        val DUBBING_VOLUME        = floatPreferencesKey("dubbing_volume")
+        val ORIGINAL_DUCK_VOLUME  = floatPreferencesKey("original_duck_volume")
 
-        // Auth
-        val PIPED_AUTH_TOKEN       = stringPreferencesKey("piped_auth_token")
-        val PIPED_USERNAME         = stringPreferencesKey("piped_username")
+        // Islamic Content Moderation
+        val HIDE_SHORTS           = booleanPreferencesKey("hide_shorts")
+        val SAFE_CONTENT_FILTER   = booleanPreferencesKey("safe_content_filter")
+        val BLOCKED_KEYWORDS      = stringPreferencesKey("blocked_keywords")
 
-        // Downloads
-        val DOWNLOAD_PATH          = stringPreferencesKey("download_path")
-        val DOWNLOAD_QUALITY       = stringPreferencesKey("download_quality")
+        // UI & i18n
+        val THEME_MODE            = stringPreferencesKey("theme_mode")          // dark | light | system
+        val DYNAMIC_COLOR         = booleanPreferencesKey("dynamic_color")
+        val LANGUAGE              = stringPreferencesKey("language")            // system | ar | en
+        val TRENDING_REGION       = stringPreferencesKey("trending_region")
 
-        // Defaults
+        // Profile display name (non-secret)
+        val PIPED_USERNAME        = stringPreferencesKey("piped_username")
+
+        // Defaults (Islamic dark emerald theme active by default)
         const val DEFAULT_SOURCE_MODE = "direct"
-        const val DEFAULT_PIPED_URL = "https://pipedapi.kavin.rocks/"
+        const val DEFAULT_PIPED_URL   = "https://pipedapi.kavin.rocks/"
+        const val DEFAULT_THEME_MODE  = "dark"
     }
 
-    // ── Getters (Flow) ───────────────────────────────────────────────────
     val sourceMode: Flow<String> = dataStore.data.map {
         it[SOURCE_MODE] ?: DEFAULT_SOURCE_MODE
     }
     val pipedInstanceUrl: Flow<String> = dataStore.data.map {
-        it[PIPED_INSTANCE_URL] ?: DEFAULT_PIPED_URL
+        UrlSecurityValidator.normalizeSafeBaseUrl(it[PIPED_INSTANCE_URL]) ?: DEFAULT_PIPED_URL
     }
     val disablePipedProxy: Flow<Boolean> = dataStore.data.map {
         it[DISABLE_PIPED_PROXY] ?: false
@@ -72,7 +77,7 @@ class PreferencesManager @Inject constructor(
         it[DEFAULT_QUALITY] ?: "auto"
     }
     val playbackSpeed: Flow<Float> = dataStore.data.map {
-        it[PLAYBACK_SPEED] ?: 1.0f
+        (it[PLAYBACK_SPEED] ?: 1.0f).coerceIn(0.25f, 2.5f)
     }
     val autoPlay: Flow<Boolean> = dataStore.data.map {
         it[AUTO_PLAY] ?: true
@@ -83,8 +88,11 @@ class PreferencesManager @Inject constructor(
     val pipEnabled: Flow<Boolean> = dataStore.data.map {
         it[PIP_ENABLED] ?: true
     }
+    val gesturesEnabled: Flow<Boolean> = dataStore.data.map {
+        it[GESTURES_ENABLED] ?: true
+    }
     val sponsorBlockEnabled: Flow<Boolean> = dataStore.data.map {
-        it[SPONSOR_BLOCK_ENABLED] ?: true
+        it[SPONSOR_BLOCK_ENABLED] ?: false
     }
     val rydEnabled: Flow<Boolean> = dataStore.data.map {
         it[RYD_ENABLED] ?: true
@@ -92,86 +100,114 @@ class PreferencesManager @Inject constructor(
     val deArrowEnabled: Flow<Boolean> = dataStore.data.map {
         it[DEARROW_ENABLED] ?: false
     }
+    val dubbingServerUrl: Flow<String> = dataStore.data.map {
+        UrlSecurityValidator.normalizeSafeBaseUrl(it[DUBBING_SERVER_URL]) ?: ""
+    }
+    val dubbingTargetLang: Flow<String> = dataStore.data.map {
+        it[DUBBING_TARGET_LANG] ?: "ar"
+    }
+    val dubbingVolume: Flow<Float> = dataStore.data.map {
+        (it[DUBBING_VOLUME] ?: 1.0f).coerceIn(0f, 1f)
+    }
+    val originalDuckVolume: Flow<Float> = dataStore.data.map {
+        (it[ORIGINAL_DUCK_VOLUME] ?: 0.2f).coerceIn(0f, 1f)
+    }
+    val hideShorts: Flow<Boolean> = dataStore.data.map {
+        it[HIDE_SHORTS] ?: true
+    }
+    val safeContentFilter: Flow<Boolean> = dataStore.data.map {
+        it[SAFE_CONTENT_FILTER] ?: true
+    }
+    val blockedKeywords: Flow<String> = dataStore.data.map {
+        it[BLOCKED_KEYWORDS] ?: ""
+    }
     val themeMode: Flow<String> = dataStore.data.map {
-        it[THEME_MODE] ?: "system"
+        it[THEME_MODE] ?: DEFAULT_THEME_MODE
     }
     val dynamicColor: Flow<Boolean> = dataStore.data.map {
-        it[DYNAMIC_COLOR] ?: true
+        it[DYNAMIC_COLOR] ?: false
     }
     val language: Flow<String> = dataStore.data.map {
         it[LANGUAGE] ?: "system"
     }
     val trendingRegion: Flow<String> = dataStore.data.map {
-        it[TRENDING_REGION] ?: "US"
-    }
-    val authToken: Flow<String?> = dataStore.data.map {
-        it[PIPED_AUTH_TOKEN]
+        it[TRENDING_REGION] ?: "SA"
     }
     val username: Flow<String?> = dataStore.data.map {
         it[PIPED_USERNAME]
     }
 
-    // ── Sync read (use sparingly, only during DI setup) ──────────────────
-    fun getPipedInstanceUrlSync(): String = runBlocking {
-        dataStore.data.first()[PIPED_INSTANCE_URL] ?: DEFAULT_PIPED_URL
+    fun getPipedToken(): String? = secureTokenStore.getPipedToken()
+    fun setPipedToken(token: String?) = secureTokenStore.savePipedToken(token)
+
+    fun getDubbingToken(): String? = secureTokenStore.getDubbingToken()
+    fun setDubbingToken(token: String?) = secureTokenStore.saveDubbingToken(token)
+
+    suspend fun setSourceMode(mode: String) {
+        val safe = if (mode in setOf("direct", "auto", "piped")) mode else DEFAULT_SOURCE_MODE
+        dataStore.edit { it[SOURCE_MODE] = safe }
     }
 
-    // ── Setters ──────────────────────────────────────────────────────────
-    suspend fun setSourceMode(mode: String) = dataStore.edit {
-        it[SOURCE_MODE] = mode
+    /** Validates and stores an HTTPS Piped instance URL. Returns false if rejected. */
+    suspend fun setPipedInstanceUrl(url: String): Boolean {
+        val normalized = UrlSecurityValidator.normalizeSafeBaseUrl(url) ?: return false
+        dataStore.edit { it[PIPED_INSTANCE_URL] = normalized }
+        return true
     }
-    suspend fun setPipedInstanceUrl(url: String) = dataStore.edit {
-        it[PIPED_INSTANCE_URL] = if (url.endsWith("/")) url else "$url/"
-    }
-    suspend fun setDisablePipedProxy(value: Boolean) = dataStore.edit {
-        it[DISABLE_PIPED_PROXY] = value
-    }
-    suspend fun setDefaultQuality(value: String) = dataStore.edit {
-        it[DEFAULT_QUALITY] = value
-    }
+
+    suspend fun setDisablePipedProxy(value: Boolean) = dataStore.edit { it[DISABLE_PIPED_PROXY] = value }
+    suspend fun setDefaultQuality(value: String) = dataStore.edit { it[DEFAULT_QUALITY] = value }
     suspend fun setPlaybackSpeed(value: Float) = dataStore.edit {
-        it[PLAYBACK_SPEED] = value
+        it[PLAYBACK_SPEED] = value.coerceIn(0.25f, 2.5f)
     }
-    suspend fun setAutoPlay(value: Boolean) = dataStore.edit {
-        it[AUTO_PLAY] = value
+    suspend fun setAutoPlay(value: Boolean) = dataStore.edit { it[AUTO_PLAY] = value }
+    suspend fun setBackgroundPlay(value: Boolean) = dataStore.edit { it[BACKGROUND_PLAY] = value }
+    suspend fun setPipEnabled(value: Boolean) = dataStore.edit { it[PIP_ENABLED] = value }
+    suspend fun setGesturesEnabled(value: Boolean) = dataStore.edit { it[GESTURES_ENABLED] = value }
+    suspend fun setSponsorBlockEnabled(value: Boolean) = dataStore.edit { it[SPONSOR_BLOCK_ENABLED] = value }
+    suspend fun setRydEnabled(value: Boolean) = dataStore.edit { it[RYD_ENABLED] = value }
+    suspend fun setDeArrowEnabled(value: Boolean) = dataStore.edit { it[DEARROW_ENABLED] = value }
+
+    suspend fun setDubbingServerUrl(url: String): Boolean {
+        if (url.isBlank()) {
+            dataStore.edit { it[DUBBING_SERVER_URL] = "" }
+            return true
+        }
+        val normalized = UrlSecurityValidator.normalizeSafeBaseUrl(url) ?: return false
+        dataStore.edit { it[DUBBING_SERVER_URL] = normalized }
+        return true
     }
-    suspend fun setBackgroundPlay(value: Boolean) = dataStore.edit {
-        it[BACKGROUND_PLAY] = value
+
+    suspend fun setDubbingTargetLang(lang: String) = dataStore.edit {
+        it[DUBBING_TARGET_LANG] = if (lang in setOf("ar", "en", "fr", "id", "tr", "ur")) lang else "ar"
     }
-    suspend fun setPipEnabled(value: Boolean) = dataStore.edit {
-        it[PIP_ENABLED] = value
+    suspend fun setDubbingVolume(value: Float) = dataStore.edit {
+        it[DUBBING_VOLUME] = value.coerceIn(0f, 1f)
     }
-    suspend fun setSponsorBlockEnabled(value: Boolean) = dataStore.edit {
-        it[SPONSOR_BLOCK_ENABLED] = value
+    suspend fun setOriginalDuckVolume(value: Float) = dataStore.edit {
+        it[ORIGINAL_DUCK_VOLUME] = value.coerceIn(0f, 1f)
     }
-    suspend fun setRydEnabled(value: Boolean) = dataStore.edit {
-        it[RYD_ENABLED] = value
-    }
-    suspend fun setDeArrowEnabled(value: Boolean) = dataStore.edit {
-        it[DEARROW_ENABLED] = value
+    suspend fun setHideShorts(value: Boolean) = dataStore.edit { it[HIDE_SHORTS] = value }
+    suspend fun setSafeContentFilter(value: Boolean) = dataStore.edit { it[SAFE_CONTENT_FILTER] = value }
+    suspend fun setBlockedKeywords(keywords: String) = dataStore.edit {
+        it[BLOCKED_KEYWORDS] = keywords.take(500)
     }
     suspend fun setThemeMode(value: String) = dataStore.edit {
-        it[THEME_MODE] = value
+        it[THEME_MODE] = if (value in setOf("dark", "light", "system")) value else DEFAULT_THEME_MODE
     }
-    suspend fun setDynamicColor(value: Boolean) = dataStore.edit {
-        it[DYNAMIC_COLOR] = value
-    }
+    suspend fun setDynamicColor(value: Boolean) = dataStore.edit { it[DYNAMIC_COLOR] = value }
     suspend fun setLanguage(value: String) = dataStore.edit {
-        it[LANGUAGE] = value
+        it[LANGUAGE] = if (value in setOf("system", "ar", "en")) value else "system"
     }
     suspend fun setTrendingRegion(value: String) = dataStore.edit {
-        it[TRENDING_REGION] = value
-    }
-    suspend fun setAuthToken(token: String?) = dataStore.edit {
-        if (token != null) it[PIPED_AUTH_TOKEN] = token
-        else it.remove(PIPED_AUTH_TOKEN)
+        val clean = value.uppercase().filter { c -> c.isLetter() }.take(2).ifBlank { "SA" }
+        it[TRENDING_REGION] = clean
     }
     suspend fun setUsername(name: String?) = dataStore.edit {
-        if (name != null) it[PIPED_USERNAME] = name
-        else it.remove(PIPED_USERNAME)
+        if (name != null) it[PIPED_USERNAME] = name.take(64) else it.remove(PIPED_USERNAME)
     }
-    suspend fun logout() = dataStore.edit {
-        it.remove(PIPED_AUTH_TOKEN)
-        it.remove(PIPED_USERNAME)
+    suspend fun logout() {
+        secureTokenStore.savePipedToken(null)
+        dataStore.edit { it.remove(PIPED_USERNAME) }
     }
 }
