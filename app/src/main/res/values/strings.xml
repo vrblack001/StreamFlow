@@ -193,4 +193,24 @@
     <string name="clear_search_history">Clear Search History</string>
     <string name="settings_about_sources">Content Attribution &amp; Privacy</string>
     <string name="settings_about_sources_desc">Streams and metadata are fetched directly from user-selected public sources or your own HTTPS dubbing server. Tokens are encrypted via Android Keystore.</string>
+
+    <!-- In-App Updates -->
+    <string name="settings_updates">App Updates</string>
+    <string name="settings_auto_updates">Auto-Check Updates</string>
+    <string name="settings_auto_updates_desc">Check for new verified releases on startup</string>
+    <string name="update_current_version">Current Version: %1$s</string>
+    <string name="update_check_now">Check for Updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_up_to_date">You are using the latest version</string>
+    <string name="update_available_title">Update v%1$s Available</string>
+    <string name="update_available_desc">Download and install directly inside the app</string>
+    <string name="update_now">Update</string>
+    <string name="update_downloading">Downloading update: %1$d%%</string>
+    <string name="update_permission_needed">Allow installing updates from this app in system settings</string>
+    <string name="update_grant_install">Allow &amp; Install</string>
+    <string name="update_ready_to_install">Update v%1$s verified and ready</string>
+    <string name="update_install_now">Install</string>
+    <string name="update_check_failed">Unable to check for updates right now</string>
+    <string name="update_download_failed">Failed to download update package</string>
+    <string name="update_verification_failed">Update rejected: security signature or package check failed</string>
 </resources>

@@ -5,6 +5,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.streamflow.android.data.local.dao.SearchHistoryDao
 import dev.streamflow.android.data.local.dao.WatchHistoryDao
+import dev.streamflow.android.data.model.AppUpdateInfo
+import dev.streamflow.android.data.model.AppUpdateState
+import dev.streamflow.android.utils.AppUpdateManager
 import dev.streamflow.android.utils.PreferencesManager
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -28,18 +31,22 @@ data class SettingsPrefs(
     val safeContentFilter: Boolean = true,
     val blockedKeywords: String = "",
     val dubbingServerUrl: String = "",
-    val dubbingTargetLang: String = "ar"
+    val dubbingTargetLang: String = "ar",
+    val autoCheckUpdates: Boolean = true
 )
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val prefsManager: PreferencesManager,
     private val watchHistoryDao: WatchHistoryDao,
-    private val searchHistoryDao: SearchHistoryDao
+    private val searchHistoryDao: SearchHistoryDao,
+    private val updateManager: AppUpdateManager
 ) : ViewModel() {
 
     private val _urlValidationError = MutableStateFlow(false)
     val urlValidationError: StateFlow<Boolean> = _urlValidationError.asStateFlow()
+
+    val updateState: StateFlow<AppUpdateState> = updateManager.state
 
     val prefs: StateFlow<SettingsPrefs> = combine(
         listOf(
@@ -60,7 +67,8 @@ class SettingsViewModel @Inject constructor(
             prefsManager.safeContentFilter,
             prefsManager.blockedKeywords,
             prefsManager.dubbingServerUrl,
-            prefsManager.dubbingTargetLang
+            prefsManager.dubbingTargetLang,
+            prefsManager.autoCheckUpdates
         )
     ) { values ->
         SettingsPrefs(
@@ -81,7 +89,8 @@ class SettingsViewModel @Inject constructor(
             safeContentFilter = values[14] as Boolean,
             blockedKeywords   = values[15] as String,
             dubbingServerUrl  = values[16] as String,
-            dubbingTargetLang = values[17] as String
+            dubbingTargetLang = values[17] as String,
+            autoCheckUpdates  = values[18] as Boolean
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsPrefs())
 
@@ -100,6 +109,17 @@ class SettingsViewModel @Inject constructor(
     fun setHideShorts(v: Boolean) = viewModelScope.launch { prefsManager.setHideShorts(v) }
     fun setSafeContentFilter(v: Boolean) = viewModelScope.launch { prefsManager.setSafeContentFilter(v) }
     fun setDubbingTargetLang(lang: String) = viewModelScope.launch { prefsManager.setDubbingTargetLang(lang) }
+    fun setAutoCheckUpdates(v: Boolean) = viewModelScope.launch { prefsManager.setAutoCheckUpdates(v) }
+
+    fun checkForUpdates() {
+        viewModelScope.launch { updateManager.checkForUpdates(silent = false) }
+    }
+
+    fun startUpdateDownload(info: AppUpdateInfo) {
+        viewModelScope.launch { updateManager.downloadAndInstall(info) }
+    }
+
+    fun retryInstall() = updateManager.retryInstallIfPermitted()
 
     fun savePipedUrl(url: String, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {

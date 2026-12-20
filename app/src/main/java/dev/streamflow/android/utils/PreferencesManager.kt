@@ -54,6 +54,7 @@ class PreferencesManager @Inject constructor(
         val DYNAMIC_COLOR         = booleanPreferencesKey("dynamic_color")
         val LANGUAGE              = stringPreferencesKey("language")            // system | ar | en
         val TRENDING_REGION       = stringPreferencesKey("trending_region")
+        val AUTO_CHECK_UPDATES    = booleanPreferencesKey("auto_check_updates")
 
         // Profile display name (non-secret)
         val PIPED_USERNAME        = stringPreferencesKey("piped_username")
@@ -133,6 +134,9 @@ class PreferencesManager @Inject constructor(
     val trendingRegion: Flow<String> = dataStore.data.map {
         it[TRENDING_REGION] ?: "SA"
     }
+    val autoCheckUpdates: Flow<Boolean> = dataStore.data.map {
+        it[AUTO_CHECK_UPDATES] ?: true
+    }
     val username: Flow<String?> = dataStore.data.map {
         it[PIPED_USERNAME]
     }
@@ -202,6 +206,9 @@ class PreferencesManager @Inject constructor(
     suspend fun setTrendingRegion(value: String) = dataStore.edit {
         val clean = value.uppercase().filter { c -> c.isLetter() }.take(2).ifBlank { "SA" }
         it[TRENDING_REGION] = clean
+    }
+    suspend fun setAutoCheckUpdates(value: Boolean) = dataStore.edit {
+        it[AUTO_CHECK_UPDATES] = value
     }
     suspend fun setUsername(name: String?) = dataStore.edit {
         if (name != null) it[PIPED_USERNAME] = name.take(64) else it.remove(PIPED_USERNAME)

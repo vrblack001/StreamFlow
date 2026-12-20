@@ -23,7 +23,8 @@ class CacheCleanupWorker(
         val tempDirs = listOf(
             File(applicationContext.cacheDir, "dub_temp"),
             File(applicationContext.cacheDir, "subtitle_temp"),
-            File(applicationContext.cacheDir, "exo_temp")
+            File(applicationContext.cacheDir, "exo_temp"),
+            File(applicationContext.cacheDir, "updates")
         )
 
         tempDirs.forEach { dir ->

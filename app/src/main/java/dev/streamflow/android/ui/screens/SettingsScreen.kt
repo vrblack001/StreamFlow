@@ -18,7 +18,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import dev.streamflow.android.BuildConfig
 import dev.streamflow.android.R
+import dev.streamflow.android.data.model.AppUpdateState
 import dev.streamflow.android.ui.components.IslamicGeometricHeaderAccent
 import dev.streamflow.android.ui.viewmodel.SettingsViewModel
 import dev.streamflow.android.utils.UrlSecurityValidator
@@ -31,6 +33,7 @@ fun SettingsScreen(
 ) {
     val prefs by viewModel.prefs.collectAsState()
     val urlError by viewModel.urlValidationError.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
     val context = LocalContext.current
 
     var pipedUrl by remember(prefs.pipedUrl) { mutableStateOf(prefs.pipedUrl) }
@@ -340,7 +343,81 @@ fun SettingsScreen(
             }
             item { HorizontalDivider() }
 
-            // ── 8. Storage & Sources Transparency ────────────────────────
+            // ── 8. In-App Updates, Storage & Sources ─────────────────────
+            item { SectionHeader(stringResource(R.string.settings_updates)) }
+            item {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_auto_updates),
+                    subtitle = stringResource(R.string.settings_auto_updates_desc),
+                    checked = prefs.autoCheckUpdates,
+                    onCheckedChange = { viewModel.setAutoCheckUpdates(it) }
+                )
+            }
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.update_current_version, BuildConfig.VERSION_NAME),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        when (val uState = updateState) {
+                            AppUpdateState.Idle -> Unit
+                            AppUpdateState.Checking -> {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Text(stringResource(R.string.update_checking), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            AppUpdateState.UpToDate -> {
+                                Text(stringResource(R.string.update_up_to_date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            is AppUpdateState.Available -> {
+                                Text(stringResource(R.string.update_available_title, uState.info.versionName), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+                                if (uState.info.releaseNotes.isNotBlank()) {
+                                    Text(uState.info.releaseNotes, style = MaterialTheme.typography.bodySmall, maxLines = 4)
+                                }
+                                Button(onClick = { viewModel.startUpdateDownload(uState.info) }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.update_now))
+                                }
+                            }
+                            is AppUpdateState.Downloading -> {
+                                Text(stringResource(R.string.update_downloading, uState.progressPercent), style = MaterialTheme.typography.bodySmall)
+                                LinearProgressIndicator(progress = { uState.progressPercent / 100f }, modifier = Modifier.fillMaxWidth())
+                            }
+                            is AppUpdateState.NeedsInstallPermission -> {
+                                Text(stringResource(R.string.update_permission_needed), style = MaterialTheme.typography.bodySmall)
+                                Button(onClick = { viewModel.retryInstall() }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.update_grant_install))
+                                }
+                            }
+                            is AppUpdateState.ReadyToInstall -> {
+                                Button(onClick = { viewModel.retryInstall() }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.update_install_now))
+                                }
+                            }
+                            is AppUpdateState.Error -> {
+                                Text(uState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        if (updateState !is AppUpdateState.Checking && updateState !is AppUpdateState.Downloading) {
+                            OutlinedButton(
+                                onClick = { viewModel.checkForUpdates() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.SystemUpdate, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.update_check_now))
+                            }
+                        }
+                    }
+                }
+            }
+            item { HorizontalDivider() }
+
+            // ── 9. Storage & Sources Transparency ────────────────────────
             item { SectionHeader(stringResource(R.string.settings_storage)) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

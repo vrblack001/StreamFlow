@@ -26,6 +26,12 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
 
+      - name: Cache Android Signing Keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: streamflow-debug-keystore-v1
+
       - name: Setup Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
@@ -40,27 +46,24 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: StreamFlow-v1.0-Debug-APK
+          name: StreamFlow-v2.2-Debug-APK
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
 
       - name: Create Release and Upload APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1.0
-          name: "MuslimTube (StreamFlow) v2.1.0 — Security & Dubbing Update"
+          tag_name: v2.2.0
+          name: "MuslimTube (StreamFlow) v2.2.0 — In-App Auto-Updater"
           overwrite_files: true
           body: |
-            ## MuslimTube / StreamFlow v2.1.0 🔒🎙️
-            تحديث شامل للأمان ومعايير المتاجر، نظام الترجمة والدبلجة، والهوية الإسلامية.
+            ## MuslimTube / StreamFlow v2.2.0 🔄🔒
+            إضافة ميزة التحديث المباشر من داخل التطبيق دون الحاجة للبحث عن الروابط يدوياً في كل مرة!
 
-            ### أبرز التحسينات:
-            - تشفير التوكنات عبر Android Keystore (AES-256-GCM) وإصلاح قواعد النسخ الاحتياطي.
-            - حماية SSRF وDNS Rebinding وفرض TLS 1.2+ ومنع Cleartext HTTP في جميع الطلبات.
-            - تبديل خوادم Piped تلقائياً (Failover) مع Circuit Breaker ومهلات محددة.
-            - نظام الترجمة النصية (WebVTT) وواجهة خط أنابيب الدبلجة الصوتية مع خفض الخلفية (Audio Ducking).
-            - تبديل فوري للغة (RTL/LTR) دون إعادة تشغيل، وتحسين تباين الألوان لمعايير WCAG AA+.
-            - فلاتر الآداب (إخفاء Shorts، حجب القنوات، الكلمات المحظورة، الإبلاغ) وتنظيف الكاش تلقائياً.
+            ### الجديد في v2.2.0:
+            - نظام تحديث ذاتي داخل التطبيق يتحقق تلقائياً ويدوياً من GitHub Releases.
+            - تحميل آمن داخل التطبيق مع التحقق من التوقيع والحزمة ومنع خفض الإصدار (Anti-Downgrade).
+            - توحيد مفتاح التوقيع في بيئة البناء لتثبيت التحديثات المستقبلية بسلاسة فوق التطبيق الحالي.
           files: app/build/outputs/apk/debug/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -16,6 +16,7 @@ import dagger.hilt.components.SingletonComponent
 import dev.streamflow.android.BuildConfig
 import dev.streamflow.android.data.api.DeArrowService
 import dev.streamflow.android.data.api.DubbingApiService
+import dev.streamflow.android.data.api.GitHubReleaseService
 import dev.streamflow.android.data.api.PipedApiService
 import dev.streamflow.android.data.api.ReturnYouTubeDislikeService
 import dev.streamflow.android.data.api.SponsorBlockService
@@ -172,6 +173,22 @@ object AppModule {
     @Singleton
     fun provideDeArrowService(@Named("dearrow") retrofit: Retrofit): DeArrowService =
         retrofit.create(DeArrowService::class.java)
+
+    // ── GitHub Releases (In-App Self-Updater) ────────────────────────────
+    @Provides
+    @Singleton
+    @Named("github")
+    fun provideGitHubRetrofit(client: OkHttpClient): Retrofit =
+        Retrofit.Builder()
+            .baseUrl("https://api.github.com/")
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideGitHubReleaseService(@Named("github") retrofit: Retrofit): GitHubReleaseService =
+        retrofit.create(GitHubReleaseService::class.java)
 
     // ── Room DB & DAOs ───────────────────────────────────────────────────
     @Provides
