@@ -2,6 +2,7 @@ package dev.streamflow.android.ui.viewmodel
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.AudioAttributes
@@ -10,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.dash.DashMediaSource
@@ -22,6 +24,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.streamflow.android.R
 import dev.streamflow.android.data.local.dao.BlockedChannelDao
+import dev.streamflow.android.data.local.dao.DownloadDao
 import dev.streamflow.android.data.local.dao.LocalPlaylistDao
 import dev.streamflow.android.data.local.dao.SubscriptionDao
 import dev.streamflow.android.data.local.dao.WatchHistoryDao
@@ -31,13 +34,20 @@ import dev.streamflow.android.data.local.entity.LocalPlaylistVideoEntity
 import dev.streamflow.android.data.local.entity.LocalSubscriptionEntity
 import dev.streamflow.android.data.local.entity.WatchHistoryEntity
 import dev.streamflow.android.data.model.*
+import dev.streamflow.android.data.repository.ContentBlockedException
 import dev.streamflow.android.data.repository.DubbingRepository
 import dev.streamflow.android.data.repository.VideoRepository
+import dev.streamflow.android.service.PlayerService
+import dev.streamflow.android.utils.ContentModeration
+import dev.streamflow.android.utils.DownloadManager
+import dev.streamflow.android.utils.DownloadProgress
+import dev.streamflow.android.utils.PlaybackSession
 import dev.streamflow.android.utils.PreferencesManager
 import dev.streamflow.android.utils.UrlSecurityValidator
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import okhttp3.OkHttpClient
+import java.io.File
 import javax.inject.Inject
 import kotlin.math.abs
 
@@ -53,22 +63,29 @@ data class PlayerUiState(
     val comments: List<Comment> = emptyList(),
     val commentsNextPage: String? = null,
     val isLoadingComments: Boolean = false,
+    val isLoadingMoreComments: Boolean = false,
     val sponsorSegments: List<SponsorSegment> = emptyList(),
+    val sponsorAutoSkip: Boolean = true,
     val playlists: List<LocalPlaylistEntity> = emptyList(),
     val showPlaylistDialog: Boolean = false,
     val showQualityDialog: Boolean = false,
     val showDubbingDialog: Boolean = false,
     val showSubtitleDialog: Boolean = false,
     val showReportDialog: Boolean = false,
+    val showDownloadDialog: Boolean = false,
     val availableQualities: List<String> = emptyList(),
     val currentQuality: String = "Auto",
     val gesturesEnabled: Boolean = true,
+    val pipEnabled: Boolean = true,
+    val backgroundPlayEnabled: Boolean = true,
     val subtitles: List<Subtitle> = emptyList(),
     val selectedSubtitleIndex: Int = -1, // -1 = Off
     val dubbingState: DubbingState = DubbingState(),
     val dubbingVolume: Float = 1.0f,
     val originalDuckVolume: Float = 0.2f,
     val channelBlocked: Boolean = false,
+    val isLocalPlayback: Boolean = false,
+    val isInPipMode: Boolean = false,
     val statusNotice: String? = null
 )
 
@@ -82,12 +99,18 @@ class PlayerViewModel @Inject constructor(
     private val subscriptionDao: SubscriptionDao,
     private val playlistDao: LocalPlaylistDao,
     private val blockedChannelDao: BlockedChannelDao,
+    private val downloadDao: DownloadDao,
+    private val downloadManager: DownloadManager,
+    private val playbackSession: PlaybackSession,
     private val okHttpClient: OkHttpClient,
     val player: ExoPlayer
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    /** Live download progress/status keyed by videoId (shared app-wide). */
+    val downloadStatus: StateFlow<Map<String, DownloadProgress>> = downloadManager.progress
 
     // Dedicated synced audio player for dubbed track + ducking control
     private val dubPlayer: ExoPlayer = ExoPlayer.Builder(context)
@@ -105,17 +128,27 @@ class PlayerViewModel @Inject constructor(
     private var dubSyncJob: Job? = null
     private var currentVideoId: String = ""
     private var isDubMediaPrepared: Boolean = false
+    private var expiredUrlReloads: Int = 0
+    private val autoSkippedSegments = mutableSetOf<String>()
+
+    // Application-independent scope used only to persist the last position on exit
+    // (viewModelScope is already cancelled when onCleared runs).
+    private val exitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            playbackSession.isPlaying = isPlaying
             if (isPlaying) {
                 startSponsorBlockPolling()
                 syncDubPlayerPlayback(shouldPlay = true)
                 saveWatchHistory()
+                if (_uiState.value.backgroundPlayEnabled) PlayerService.start(context)
             } else {
                 sponsorCheckJob?.cancel()
+                _uiState.update { it.copy(showSponsorSkipBanner = false) }
                 syncDubPlayerPlayback(shouldPlay = false)
                 saveWatchHistory()
+                PlayerService.stop(context)
             }
         }
 
@@ -136,11 +169,16 @@ class PlayerViewModel @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val causeMsg = error.cause?.message.orEmpty()
+            val causeMsg = (error.cause?.message.orEmpty() + " " + error.message.orEmpty())
             if (causeMsg.contains("403") || causeMsg.contains("410")) {
                 val position = player.currentPosition
-                viewModelScope.launch {
-                    loadVideo(currentVideoId, resumePosition = position)
+                if (expiredUrlReloads < MAX_EXPIRED_URL_RELOADS) {
+                    expiredUrlReloads++
+                    viewModelScope.launch { reloadExpiredStream(position) }
+                } else {
+                    _uiState.update {
+                        it.copy(error = context.getString(R.string.error_playback_generic))
+                    }
                 }
             } else {
                 _uiState.update {
@@ -152,6 +190,7 @@ class PlayerViewModel @Inject constructor(
 
     init {
         player.addListener(playerListener)
+        PlaybackSession.onExternalStop = { player.pause() }
         loadPlaylists()
         observePlayerPreferences()
     }
@@ -160,6 +199,37 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             prefs.gesturesEnabled.collect { enabled ->
                 _uiState.update { it.copy(gesturesEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            prefs.pipEnabled.collect { enabled ->
+                playbackSession.pipEnabled = enabled
+                _uiState.update { it.copy(pipEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            prefs.backgroundPlay.collect { enabled ->
+                _uiState.update { it.copy(backgroundPlayEnabled = enabled) }
+                if (enabled) {
+                    if (player.isPlaying) PlayerService.start(context)
+                } else {
+                    PlayerService.stop(context)
+                }
+            }
+        }
+        viewModelScope.launch {
+            prefs.playbackSpeed.collect { speed ->
+                player.setPlaybackSpeed(speed)
+            }
+        }
+        viewModelScope.launch {
+            playbackSession.inPipMode.collect { inPip ->
+                _uiState.update { it.copy(isInPipMode = inPip) }
+            }
+        }
+        viewModelScope.launch {
+            prefs.sponsorAutoSkip.collect { enabled ->
+                _uiState.update { it.copy(sponsorAutoSkip = enabled) }
             }
         }
         viewModelScope.launch {
@@ -185,21 +255,47 @@ class PlayerViewModel @Inject constructor(
             return
         }
         currentVideoId = safeId
+        expiredUrlReloads = 0
+        autoSkippedSegments.clear()
         isDubMediaPrepared = false
         dubPlayer.stop()
         dubPlayer.clearMediaItems()
         dubbingPollJob?.cancel()
+        dubSyncJob?.cancel()
+        sponsorCheckJob?.cancel()
 
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isLoading = true,
                     error = null,
-                    dubbingState = DubbingState(),
+                    stream = null,
+                    displayTitle = null,
+                    dislikes = null,
+                    sponsorSegments = emptyList(),
+                    showSponsorSkipBanner = false,
+                    comments = emptyList(),
+                    commentsNextPage = null,
+                    isLoadingComments = false,
+                    isLoadingMoreComments = false,
+                    channelBlocked = false,
+                    currentQuality = "Auto",
+                    availableQualities = emptyList(),
+                    subtitles = emptyList(),
                     selectedSubtitleIndex = -1,
+                    showQualityDialog = false,
+                    showSubtitleDialog = false,
+                    showDubbingDialog = false,
+                    showDownloadDialog = false,
+                    showReportDialog = false,
+                    showPlaylistDialog = false,
+                    isLocalPlayback = false,
+                    dubbingState = DubbingState(),
                     statusNotice = null
                 )
             }
+
+            val localFile = localDownloadFile(safeId)
 
             repository.getStream(safeId)
                 .onSuccess { stream ->
@@ -208,10 +304,17 @@ class PlayerViewModel @Inject constructor(
                         subscriptionDao.isSubscribed(channelId).first()
                     } else false
 
-                    val qualities = stream.videoStreams.map { it.quality }.filter { it.isNotBlank() }.distinct()
+                    val qualities = (listOf("Auto") + stream.videoStreams
+                        .map { it.quality }
+                        .filter { it.isNotBlank() })
+                        .distinct()
                     val safeSubtitles = stream.subtitles.filter {
                         UrlSecurityValidator.isSafeHttpsSyntax(it.url)
                     }
+                    val defaultQuality = prefs.defaultQuality.first()
+                    val initialQuality = defaultQuality.takeIf {
+                        it.isNotBlank() && !it.equals("auto", ignoreCase = true)
+                    } ?: "Auto"
 
                     _uiState.update {
                         it.copy(
@@ -219,49 +322,152 @@ class PlayerViewModel @Inject constructor(
                             isLoading = false,
                             isSubscribed = isSub,
                             availableQualities = qualities,
-                            subtitles = safeSubtitles
+                            currentQuality = initialQuality,
+                            subtitles = safeSubtitles,
+                            isLocalPlayback = localFile != null
                         )
                     }
 
-                    playStream(stream, resumePosition, subtitleIndex = -1)
+                    playStream(stream, resumePosition, subtitleIndex = -1, localFile = localFile)
 
                     launch { fetchSponsorSegments(safeId) }
                     launch { fetchDislikes(safeId) }
                     launch { fetchDeArrow(safeId) }
                 }
                 .onFailure { e ->
-                    _uiState.update {
-                        it.copy(isLoading = false, error = buildSafeError(e))
+                    if (e is ContentBlockedException) {
+                        showBlockedNotice()
+                        return@onFailure
+                    }
+                    if (localFile != null) {
+                        // Offline playback from downloaded copy — still respect moderation.
+                        val localEntry = downloadDao.getByVideoId(safeId)
+                        val offlineTitle = localEntry?.title.orEmpty()
+                        if (ContentModeration.isBlockedText(
+                                offlineTitle,
+                                prefs.blockWomenContent.first(),
+                                prefs.blockMusicContent.first()
+                            )
+                        ) {
+                            showBlockedNotice()
+                            return@onFailure
+                        }
+                        val offlineStream = StreamResponse(
+                            title = offlineTitle,
+                            thumbnail = localEntry?.thumbnail.orEmpty()
+                        )
+                        _uiState.update {
+                            it.copy(
+                                stream = offlineStream,
+                                isLoading = false,
+                                isLocalPlayback = true
+                            )
+                        }
+                        playStream(offlineStream, resumePosition, subtitleIndex = -1, localFile = localFile)
+                    } else {
+                        _uiState.update {
+                            it.copy(isLoading = false, error = buildSafeError(e))
+                        }
                     }
                 }
         }
     }
 
+    private fun showBlockedNotice() {
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                error = null,
+                channelBlocked = true,
+                statusNotice = context.getString(R.string.content_blocked_notice)
+            )
+        }
+    }
+
+    private suspend fun reloadExpiredStream(position: Long) {
+        val id = currentVideoId
+        repository.getStream(id)
+            .onSuccess { stream ->
+                _uiState.update { it.copy(stream = stream, error = null) }
+                val local = localDownloadFile(id)
+                playStream(
+                    stream,
+                    position,
+                    subtitleIndex = _uiState.value.selectedSubtitleIndex,
+                    qualityOverride = _uiState.value.currentQuality,
+                    localFile = local
+                )
+            }
+            .onFailure { e ->
+                if (e is ContentBlockedException) {
+                    showBlockedNotice()
+                } else {
+                    _uiState.update { it.copy(error = buildSafeError(e)) }
+                }
+            }
+    }
+
+    private suspend fun localDownloadFile(videoId: String): File? {
+        val entry = downloadDao.getByVideoId(videoId) ?: return null
+        val base = File(context.filesDir, "downloads").canonicalPath
+        val file = File(entry.filePath)
+        if (!file.exists() || file.length() < 10_000L) return null
+        if (!file.canonicalPath.startsWith(base + File.separator)) return null
+        return file
+    }
+
+    /**
+     * @param qualityOverride null = use the saved default quality preference,
+     * "auto" = adaptive HLS/DASH (or best fallback), otherwise a fixed quality label.
+     */
     private suspend fun playStream(
         stream: StreamResponse,
         resumePosition: Long,
         subtitleIndex: Int,
-        explicitQuality: String? = null
+        qualityOverride: String? = null,
+        localFile: File? = null
     ) {
         val autoPlay = prefs.autoPlay.first()
-        val preferredQuality = explicitQuality ?: prefs.defaultQuality.first()
         val speed = prefs.playbackSpeed.first()
+        val defaultQuality = prefs.defaultQuality.first()
+        val requestedQuality: String? = when {
+            qualityOverride == null ->
+                defaultQuality.takeIf { it.isNotBlank() && !it.equals("auto", ignoreCase = true) }
+            qualityOverride.equals("auto", ignoreCase = true) -> null
+            else -> qualityOverride
+        }
 
         val httpFactory = OkHttpDataSource.Factory(okHttpClient)
-            .setUserAgent("Mozilla/5.0 (Android 14; Mobile; rv:126.0) Gecko/126.0 Firefox/126.0")
+            .setUserAgent(USER_AGENT)
 
-        val safeHls = stream.hls?.takeIf { UrlSecurityValidator.isSafeHttpsSyntax(it) }
-        val safeDash = stream.dash?.takeIf { UrlSecurityValidator.isSafeHttpsSyntax(it) }
+        // 1) Downloaded local file has priority (offline playback).
+        if (localFile != null) {
+            val localSource = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(context))
+                .createMediaSource(MediaItem.fromUri(Uri.fromFile(localFile)))
+            player.setMediaSource(localSource)
+            player.setPlaybackSpeed(speed)
+            player.prepare()
+            if (resumePosition > 0) player.seekTo(resumePosition)
+            player.playWhenReady = autoPlay
+            return
+        }
+
+        val safeHls = stream.hls?.takeIf {
+            requestedQuality == null && UrlSecurityValidator.isSafeHttpsSyntax(it)
+        }
+        val safeDash = stream.dash?.takeIf {
+            requestedQuality == null && UrlSecurityValidator.isSafeHttpsSyntax(it)
+        }
 
         val baseSource: MediaSource? = when {
-            explicitQuality == null && !safeHls.isNullOrBlank() -> {
+            requestedQuality == null && !safeHls.isNullOrBlank() -> {
                 val mediaItem = MediaItem.Builder()
                     .setUri(safeHls)
                     .setMimeType(MimeTypes.APPLICATION_M3U8)
                     .build()
                 HlsMediaSource.Factory(httpFactory).createMediaSource(mediaItem)
             }
-            explicitQuality == null && !safeDash.isNullOrBlank() -> {
+            requestedQuality == null && !safeDash.isNullOrBlank() -> {
                 val mediaItem = MediaItem.Builder()
                     .setUri(safeDash)
                     .setMimeType(MimeTypes.APPLICATION_MPD)
@@ -269,8 +475,13 @@ class PlayerViewModel @Inject constructor(
                 DashMediaSource.Factory(httpFactory).createMediaSource(mediaItem)
             }
             stream.videoStreams.isNotEmpty() -> {
-                val matching = stream.videoStreams.firstOrNull {
-                    it.quality.equals(preferredQuality, ignoreCase = true)
+                // Prefer a muxed (video+audio) stream of the requested quality.
+                val matching = requestedQuality?.let { q ->
+                    stream.videoStreams.firstOrNull {
+                        it.quality.equals(q, ignoreCase = true) && !it.videoOnly
+                    } ?: stream.videoStreams.firstOrNull {
+                        it.quality.equals(q, ignoreCase = true)
+                    }
                 }
                 val chosenVideo = matching
                     ?: stream.videoStreams.firstOrNull { !it.videoOnly }
@@ -341,19 +552,91 @@ class PlayerViewModel @Inject constructor(
         val stream = _uiState.value.stream ?: return
         val currentPos = player.currentPosition
         val subIdx = _uiState.value.selectedSubtitleIndex
-        _uiState.update { it.copy(currentQuality = quality, showQualityDialog = false) }
+        val normalized = if (quality.equals("Auto", ignoreCase = true)) "Auto" else quality
+        _uiState.update { it.copy(currentQuality = normalized, showQualityDialog = false) }
         viewModelScope.launch {
-            playStream(stream, currentPos, subtitleIndex = subIdx, explicitQuality = quality)
+            playStream(
+                stream,
+                currentPos,
+                subtitleIndex = subIdx,
+                qualityOverride = if (normalized == "Auto") "auto" else normalized,
+                localFile = localDownloadFile(currentVideoId)
+            )
         }
     }
 
     fun selectSubtitleTrack(index: Int) {
         val stream = _uiState.value.stream ?: return
         val currentPos = player.currentPosition
-        val quality = _uiState.value.currentQuality.takeIf { it != "Auto" }
+        val quality = _uiState.value.currentQuality
         _uiState.update { it.copy(selectedSubtitleIndex = index, showSubtitleDialog = false) }
         viewModelScope.launch {
-            playStream(stream, currentPos, subtitleIndex = index, explicitQuality = quality)
+            playStream(
+                stream,
+                currentPos,
+                subtitleIndex = index,
+                qualityOverride = quality,
+                localFile = localDownloadFile(currentVideoId)
+            )
+        }
+    }
+
+    // ── Downloads ─────────────────────────────────────────────────────────
+    fun showDownloadDialog(show: Boolean = true) = _uiState.update { it.copy(showDownloadDialog = show) }
+
+    /** @param qualityLabel a muxed video quality label, or "audio" for audio-only. */
+    fun startDownload(qualityLabel: String) {
+        val stream = _uiState.value.stream ?: return
+        val id = currentVideoId
+        if (id.isBlank()) return
+        val selected: Pair<String, String>? // (url, extension)
+        val label: String
+
+        if (qualityLabel == DOWNLOAD_AUDIO) {
+            val audio = stream.audioStreams
+                .filter { UrlSecurityValidator.isSafeHttpsSyntax(it.url) }
+                .maxByOrNull { it.bitrate }
+            if (audio == null) {
+                _uiState.update { it.copy(showDownloadDialog = false, statusNotice = context.getString(R.string.download_no_stream)) }
+                return
+            }
+            val ext = if (audio.mimeType.contains("webm", ignoreCase = true)) "webm" else "m4a"
+            selected = audio.url to ext
+            label = context.getString(R.string.audio_only)
+        } else {
+            val muxed = stream.videoStreams.filter {
+                !it.videoOnly && UrlSecurityValidator.isSafeHttpsSyntax(it.url)
+            }
+            val chosen = muxed.firstOrNull { it.quality.equals(qualityLabel, ignoreCase = true) }
+                ?: muxed.maxByOrNull { maxOf(it.height, it.bitrate / 1000) }
+            if (chosen == null) {
+                _uiState.update { it.copy(showDownloadDialog = false, statusNotice = context.getString(R.string.download_no_muxed_stream)) }
+                return
+            }
+            val ext = when {
+                chosen.mimeType.contains("webm", ignoreCase = true) -> "webm"
+                chosen.mimeType.contains("3gpp", ignoreCase = true) -> "3gp"
+                else -> "mp4"
+            }
+            selected = chosen.url to ext
+            label = chosen.quality.ifBlank { "MP4" }
+        }
+
+        downloadManager.enqueue(
+            videoId = id,
+            title = stream.title,
+            thumbnail = stream.thumbnail,
+            uploaderName = stream.uploader,
+            duration = stream.duration,
+            url = selected.first,
+            extension = selected.second,
+            quality = label
+        )
+        _uiState.update {
+            it.copy(
+                showDownloadDialog = false,
+                statusNotice = context.getString(R.string.download_started)
+            )
         }
     }
 
@@ -422,6 +705,14 @@ class PlayerViewModel @Inject constructor(
             }
             applyDubbingJobUpdate(job)
             if (job.status == "ready" || job.status == "failed") return
+        }
+        _uiState.update {
+            it.copy(
+                dubbingState = it.dubbingState.copy(
+                    stage = DubbingStage.FAILED,
+                    error = context.getString(R.string.dubbing_failed_generic)
+                )
+            )
         }
     }
 
@@ -548,7 +839,7 @@ class PlayerViewModel @Inject constructor(
         _uiState.update { it.copy(dubbingState = DubbingState()) }
     }
 
-    // ── Moderation & Reporting ────────────────────────────────────────────
+    // ── Moderation ────────────────────────────────────────────────────────
     fun blockCurrentChannel() {
         val stream = _uiState.value.stream ?: return
         val channelId = UrlSecurityValidator.sanitizeChannelId(stream.uploaderUrl) ?: return
@@ -566,36 +857,62 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun submitContentReport(reason: String) {
-        // Persist block locally if requested & clear notice safely
-        _uiState.update {
-            it.copy(
-                showReportDialog = false,
-                statusNotice = context.getString(R.string.report_recorded_notice)
-            )
-        }
-    }
-
     fun clearStatusNotice() {
         _uiState.update { it.copy(statusNotice = null) }
+    }
+
+    // ── Lifecycle helper ──────────────────────────────────────────────────
+    /** Called when the Activity goes to background (ON_STOP). */
+    fun onAppBackgrounded() {
+        if (!_uiState.value.backgroundPlayEnabled &&
+            player.isPlaying &&
+            !playbackSession.inPipMode.value
+        ) {
+            player.pause()
+        }
     }
 
     // ── History, SponsorBlock, RYD, DeArrow, Comments, Playlists ──────────
     private fun saveWatchHistory() {
         val stream = _uiState.value.stream ?: return
         if (currentVideoId.isBlank()) return
+        val position = player.currentPosition
+        val title = _uiState.value.displayTitle ?: stream.title
         viewModelScope.launch {
             historyDao.insertOrUpdate(
                 WatchHistoryEntity(
                     videoId = currentVideoId,
-                    title = _uiState.value.displayTitle ?: stream.title,
+                    title = title,
                     thumbnail = stream.thumbnail,
                     uploaderName = stream.uploader,
                     duration = stream.duration,
                     watchedAt = System.currentTimeMillis(),
-                    watchPositionMs = player.currentPosition
+                    watchPositionMs = position
                 )
             )
+        }
+    }
+
+    private fun saveWatchHistoryOnExit() {
+        val stream = _uiState.value.stream ?: return
+        val id = currentVideoId
+        if (id.isBlank()) return
+        val position = runCatching { player.currentPosition }.getOrDefault(0L)
+        val title = _uiState.value.displayTitle ?: stream.title
+        exitScope.launch {
+            runCatching {
+                historyDao.insertOrUpdate(
+                    WatchHistoryEntity(
+                        videoId = id,
+                        title = title,
+                        thumbnail = stream.thumbnail,
+                        uploaderName = stream.uploader,
+                        duration = stream.duration,
+                        watchedAt = System.currentTimeMillis(),
+                        watchPositionMs = position
+                    )
+                )
+            }
         }
     }
 
@@ -603,6 +920,7 @@ class PlayerViewModel @Inject constructor(
         if (!prefs.sponsorBlockEnabled.first()) return
         repository.getSponsorSegments(videoId)
             .onSuccess { segments ->
+                autoSkippedSegments.clear()
                 _uiState.update { it.copy(sponsorSegments = segments) }
             }
     }
@@ -630,15 +948,26 @@ class PlayerViewModel @Inject constructor(
         sponsorCheckJob?.cancel()
         sponsorCheckJob = viewModelScope.launch {
             while (isActive) {
+                val state = _uiState.value
                 val currentMs = player.currentPosition
-                val active = _uiState.value.sponsorSegments.firstOrNull { seg ->
+                val active = state.sponsorSegments.firstOrNull { seg ->
                     currentMs >= seg.startMs && currentMs < seg.endMs
                 }
                 if (active != null) {
-                    _uiState.update {
-                        it.copy(showSponsorSkipBanner = true, currentSponsorCategory = active.category)
+                    val canAutoSkip = state.sponsorAutoSkip &&
+                        active.UUID.isNotBlank() &&
+                        autoSkippedSegments.add(active.UUID)
+                    if (canAutoSkip) {
+                        player.seekTo(active.endMs)
+                        _uiState.update {
+                            it.copy(showSponsorSkipBanner = false, currentSponsorCategory = active.category)
+                        }
+                    } else if (!state.sponsorAutoSkip) {
+                        _uiState.update {
+                            it.copy(showSponsorSkipBanner = true, currentSponsorCategory = active.category)
+                        }
                     }
-                } else {
+                } else if (state.showSponsorSkipBanner) {
                     _uiState.update { it.copy(showSponsorSkipBanner = false) }
                 }
                 delay(500)
@@ -651,7 +980,10 @@ class PlayerViewModel @Inject constructor(
         val segment = _uiState.value.sponsorSegments.firstOrNull { seg ->
             currentMs >= seg.startMs && currentMs < seg.endMs
         }
-        segment?.let { player.seekTo(it.endMs) }
+        segment?.let {
+            autoSkippedSegments.add(it.UUID)
+            player.seekTo(it.endMs)
+        }
         _uiState.update { it.copy(showSponsorSkipBanner = false) }
     }
 
@@ -660,9 +992,10 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun loadComments(videoId: String) {
+        val safeId = UrlSecurityValidator.sanitizeVideoId(videoId) ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingComments = true) }
-            repository.getComments(videoId)
+            repository.getComments(safeId)
                 .onSuccess { result ->
                     _uiState.update {
                         it.copy(
@@ -674,6 +1007,30 @@ class PlayerViewModel @Inject constructor(
                 }
                 .onFailure {
                     _uiState.update { it.copy(isLoadingComments = false) }
+                }
+        }
+    }
+
+    fun loadMoreComments() {
+        val next = _uiState.value.commentsNextPage ?: return
+        if (_uiState.value.isLoadingMoreComments) return
+        val safeId = currentVideoId
+        if (safeId.isBlank()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMoreComments = true) }
+            repository.getComments(safeId, next)
+                .onSuccess { result ->
+                    _uiState.update { state ->
+                        val existingIds = state.comments.map { it.commentId }.toSet()
+                        state.copy(
+                            comments = state.comments + result.comments.filterNot { it.commentId in existingIds },
+                            commentsNextPage = result.nextpage,
+                            isLoadingMoreComments = false
+                        )
+                    }
+                }
+                .onFailure {
+                    _uiState.update { it.copy(isLoadingMoreComments = false) }
                 }
         }
     }
@@ -769,7 +1126,10 @@ class PlayerViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        saveWatchHistory()
+        playbackSession.isPlaying = false
+        if (PlaybackSession.onExternalStop != null) PlaybackSession.onExternalStop = null
+        PlayerService.stop(context)
+        saveWatchHistoryOnExit()
         dubSyncJob?.cancel()
         dubbingPollJob?.cancel()
         sponsorCheckJob?.cancel()
@@ -777,5 +1137,12 @@ class PlayerViewModel @Inject constructor(
         player.release()
         dubPlayer.release()
         super.onCleared()
+    }
+
+    companion object {
+        const val DOWNLOAD_AUDIO = "audio"
+        private const val MAX_EXPIRED_URL_RELOADS = 2
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Android 14; Mobile; rv:126.0) Gecko/126.0 Firefox/126.0"
     }
 }

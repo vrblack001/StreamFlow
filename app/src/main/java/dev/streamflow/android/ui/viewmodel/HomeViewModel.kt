@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.streamflow.android.R
 import dev.streamflow.android.data.model.StreamItem
+import dev.streamflow.android.data.repository.ContentBlockedException
 import dev.streamflow.android.data.repository.VideoRepository
 import dev.streamflow.android.utils.AppUpdateManager
 import dev.streamflow.android.utils.AppUpdateUiState
@@ -70,6 +71,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun buildUserFriendlyError(e: Throwable): String {
+        if (e is ContentBlockedException) return context.getString(R.string.content_blocked_notice)
         val msg = e.message.orEmpty()
         return when {
             msg.contains("429") || msg.contains("403") -> context.getString(R.string.error_rate_limited)

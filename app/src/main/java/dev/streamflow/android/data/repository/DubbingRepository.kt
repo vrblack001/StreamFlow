@@ -3,7 +3,6 @@ package dev.streamflow.android.data.repository
 import dev.streamflow.android.data.api.DubbingApiService
 import dev.streamflow.android.data.model.DubbingJobRequest
 import dev.streamflow.android.data.model.DubbingJobResponse
-import dev.streamflow.android.utils.DynamicHostManager
 import dev.streamflow.android.utils.PreferencesManager
 import dev.streamflow.android.utils.UrlSecurityValidator
 import kotlinx.coroutines.Dispatchers
@@ -19,10 +18,12 @@ import javax.inject.Singleton
 @Singleton
 class DubbingRepository @Inject constructor(
     private val dubbingApi: DubbingApiService,
-    private val prefs: PreferencesManager,
-    private val hostManager: DynamicHostManager
+    private val prefs: PreferencesManager
 ) {
     private val jobIdRegex = Regex("^[A-Za-z0-9_-]{8,64}$")
+
+    private fun endpoint(base: String, path: String): String =
+        base.trimEnd('/') + "/" + path.trimStart('/')
 
     suspend fun isServerConfigured(): Boolean =
         UrlSecurityValidator.normalizeSafeBaseUrl(prefs.dubbingServerUrl.first()) != null
@@ -32,12 +33,15 @@ class DubbingRepository @Inject constructor(
             runCatching {
                 val safeVideoId = UrlSecurityValidator.sanitizeVideoId(videoId)
                     ?: throw IllegalArgumentException("Invalid video ID")
+                if (targetLang !in ALLOWED_LANGUAGES) {
+                    throw IllegalArgumentException("Unsupported target language")
+                }
                 val serverUrl = UrlSecurityValidator.normalizeSafeBaseUrl(prefs.dubbingServerUrl.first())
                     ?: throw IllegalStateException("DUBBING_SERVER_NOT_CONFIGURED")
 
-                hostManager.setDubbingBaseUrl(serverUrl)
                 val token = prefs.getDubbingToken()?.let { "Bearer $it" }
                 val response = dubbingApi.createDubbingJob(
+                    url = endpoint(serverUrl, "v1/dub/jobs"),
                     authHeader = token,
                     request = DubbingJobRequest(
                         videoId = safeVideoId,
@@ -56,9 +60,13 @@ class DubbingRepository @Inject constructor(
                 require(jobIdRegex.matches(jobId)) { "Invalid job ID format" }
                 val serverUrl = UrlSecurityValidator.normalizeSafeBaseUrl(prefs.dubbingServerUrl.first())
                     ?: throw IllegalStateException("DUBBING_SERVER_NOT_CONFIGURED")
-                hostManager.setDubbingBaseUrl(serverUrl)
                 val token = prefs.getDubbingToken()?.let { "Bearer $it" }
-                sanitizeJobResponse(dubbingApi.getDubbingJob(token, jobId))
+                sanitizeJobResponse(
+                    dubbingApi.getDubbingJob(
+                        url = endpoint(serverUrl, "v1/dub/jobs/$jobId"),
+                        authHeader = token
+                    )
+                )
             }
         }
 
@@ -67,9 +75,11 @@ class DubbingRepository @Inject constructor(
             require(jobIdRegex.matches(jobId)) { "Invalid job ID format" }
             val serverUrl = UrlSecurityValidator.normalizeSafeBaseUrl(prefs.dubbingServerUrl.first())
                 ?: return@runCatching
-            hostManager.setDubbingBaseUrl(serverUrl)
             val token = prefs.getDubbingToken()?.let { "Bearer $it" }
-            dubbingApi.cancelDubbingJob(token, jobId)
+            dubbingApi.cancelDubbingJob(
+                url = endpoint(serverUrl, "v1/dub/jobs/$jobId"),
+                authHeader = token
+            )
         }
     }
 
@@ -77,4 +87,8 @@ class DubbingRepository @Inject constructor(
         dubbedAudioUrl = res.dubbedAudioUrl?.takeIf { UrlSecurityValidator.isSafeHttpsUrl(it) },
         subtitleVttUrl = res.subtitleVttUrl?.takeIf { UrlSecurityValidator.isSafeHttpsUrl(it) }
     )
+
+    companion object {
+        private val ALLOWED_LANGUAGES = setOf("ar", "en", "fr", "id", "tr", "ur")
+    }
 }

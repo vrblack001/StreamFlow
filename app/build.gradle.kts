@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -9,22 +11,49 @@ plugins {
 android {
     namespace = "dev.streamflow.android"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "dev.streamflow.android"
         minSdk = 29          // Android 10 — per user requirement
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.2.0"
+        versionCode = 5
+        versionName = "2.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
+    }
 
-        // Support all ABI architectures
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+    // Release signing: never falls back to the debug keystore. Supply either
+    // environment variables (CI) or a local keystore.properties file.
+    val keystorePropsFile = rootProject.file("keystore.properties")
+    val keystoreProps = Properties().apply {
+        if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
+    }
+    fun signingValue(env: String, prop: String): String? =
+        System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProps.getProperty(prop)?.takeIf { it.isNotBlank() }
+
+    val releaseStorePath = signingValue("KEYSTORE_PATH", "storeFile")
+    val releaseStorePassword = signingValue("KEYSTORE_PASSWORD", "storePassword")
+    val releaseKeyAlias = signingValue("KEY_ALIAS", "keyAlias")
+    val releaseKeyPassword = signingValue("KEY_PASSWORD", "keyPassword")
+
+    signingConfigs {
+        if (releaseStorePath != null && releaseStorePassword != null &&
+            releaseKeyAlias != null && releaseKeyPassword != null &&
+            rootProject.file(releaseStorePath).exists()
+        ) {
+            create("release") {
+                storeFile = rootProject.file(releaseStorePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
         }
     }
 
@@ -36,7 +65,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            // Only signed when a persistent release keystore was provided.
+            signingConfig = signingConfigs.findByName("release")
         }
         debug {
             applicationIdSuffix = ".debug"
@@ -45,15 +75,8 @@ android {
         }
     }
 
-    // Split APKs per ABI for smaller downloads
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-            isUniversalApk = true  // also produce a fat universal APK
-        }
-    }
+    // No native libraries are shipped, so ABI splits would only duplicate the
+    // same APK. A single universal APK keeps releases and in-app updates simple.
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -154,4 +177,7 @@ dependencies {
 
     // NewPipeExtractor — provides YouTube stream URLs without an API key
     implementation(libs.newpipe.extractor)
+
+    // Unit tests
+    testImplementation("junit:junit:4.13.2")
 }

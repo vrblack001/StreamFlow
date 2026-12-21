@@ -3,6 +3,7 @@ package dev.streamflow.android.utils
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,12 +19,11 @@ class PreferencesManager @Inject constructor(
     private val secureTokenStore: SecureTokenStore
 ) {
     companion object {
-        // Source Mode: "direct" | "auto" | "piped"
+        // Source Mode: "direct" (NewPipe + Piped failover) | "piped"
         val SOURCE_MODE          = stringPreferencesKey("source_mode")
 
         // Network
         val PIPED_INSTANCE_URL   = stringPreferencesKey("piped_instance_url")
-        val DISABLE_PIPED_PROXY  = booleanPreferencesKey("disable_piped_proxy")
 
         // Playback & Gestures
         val DEFAULT_QUALITY      = stringPreferencesKey("default_quality")
@@ -35,6 +35,7 @@ class PreferencesManager @Inject constructor(
 
         // Enhancements
         val SPONSOR_BLOCK_ENABLED = booleanPreferencesKey("sponsor_block_enabled")
+        val SPONSOR_AUTO_SKIP     = booleanPreferencesKey("sponsor_auto_skip")
         val RYD_ENABLED           = booleanPreferencesKey("ryd_enabled")
         val DEARROW_ENABLED       = booleanPreferencesKey("dearrow_enabled")
 
@@ -47,6 +48,8 @@ class PreferencesManager @Inject constructor(
         // Islamic Content Moderation
         val HIDE_SHORTS           = booleanPreferencesKey("hide_shorts")
         val SAFE_CONTENT_FILTER   = booleanPreferencesKey("safe_content_filter")
+        val BLOCK_WOMEN_CONTENT   = booleanPreferencesKey("block_women_content")
+        val BLOCK_MUSIC_CONTENT   = booleanPreferencesKey("block_music_content")
         val BLOCKED_KEYWORDS      = stringPreferencesKey("blocked_keywords")
 
         // UI & i18n
@@ -56,23 +59,25 @@ class PreferencesManager @Inject constructor(
         val TRENDING_REGION       = stringPreferencesKey("trending_region")
         val AUTO_CHECK_UPDATES    = booleanPreferencesKey("auto_check_updates")
 
-        // Profile display name (non-secret)
+        // Profile display name (non-secret) and the instance that issued the token
         val PIPED_USERNAME        = stringPreferencesKey("piped_username")
+        val PIPED_TOKEN_INSTANCE  = stringPreferencesKey("piped_token_instance")
 
         // Defaults (Islamic dark emerald theme active by default)
         const val DEFAULT_SOURCE_MODE = "direct"
-        const val DEFAULT_PIPED_URL   = "https://pipedapi.kavin.rocks/"
+        const val DEFAULT_PIPED_URL   = "https://pipedapi.ducks.party/"
         const val DEFAULT_THEME_MODE  = "dark"
     }
 
+    /**
+     * Only two source modes exist. "direct" already performs automatic Piped
+     * failover, so legacy stored "auto" is treated as "direct".
+     */
     val sourceMode: Flow<String> = dataStore.data.map {
-        it[SOURCE_MODE] ?: DEFAULT_SOURCE_MODE
+        if (it[SOURCE_MODE] == "piped") "piped" else "direct"
     }
     val pipedInstanceUrl: Flow<String> = dataStore.data.map {
         UrlSecurityValidator.normalizeSafeBaseUrl(it[PIPED_INSTANCE_URL]) ?: DEFAULT_PIPED_URL
-    }
-    val disablePipedProxy: Flow<Boolean> = dataStore.data.map {
-        it[DISABLE_PIPED_PROXY] ?: false
     }
     val defaultQuality: Flow<String> = dataStore.data.map {
         it[DEFAULT_QUALITY] ?: "auto"
@@ -94,6 +99,9 @@ class PreferencesManager @Inject constructor(
     }
     val sponsorBlockEnabled: Flow<Boolean> = dataStore.data.map {
         it[SPONSOR_BLOCK_ENABLED] ?: false
+    }
+    val sponsorAutoSkip: Flow<Boolean> = dataStore.data.map {
+        it[SPONSOR_AUTO_SKIP] ?: true
     }
     val rydEnabled: Flow<Boolean> = dataStore.data.map {
         it[RYD_ENABLED] ?: true
@@ -119,6 +127,12 @@ class PreferencesManager @Inject constructor(
     val safeContentFilter: Flow<Boolean> = dataStore.data.map {
         it[SAFE_CONTENT_FILTER] ?: true
     }
+    val blockWomenContent: Flow<Boolean> = dataStore.data.map {
+        it[BLOCK_WOMEN_CONTENT] ?: false
+    }
+    val blockMusicContent: Flow<Boolean> = dataStore.data.map {
+        it[BLOCK_MUSIC_CONTENT] ?: false
+    }
     val blockedKeywords: Flow<String> = dataStore.data.map {
         it[BLOCKED_KEYWORDS] ?: ""
     }
@@ -141,14 +155,39 @@ class PreferencesManager @Inject constructor(
         it[PIPED_USERNAME]
     }
 
-    fun getPipedToken(): String? = secureTokenStore.getPipedToken()
-    fun setPipedToken(token: String?) = secureTokenStore.savePipedToken(token)
+    /** Normalized instance URL that issued the currently stored Piped token ("" if none). */
+    val pipedTokenInstance: Flow<String> = dataStore.data.map {
+        UrlSecurityValidator.normalizeSafeBaseUrl(it[PIPED_TOKEN_INSTANCE]).orEmpty()
+    }
+
+    /**
+     * Returns the Piped token only when it belongs to the currently selected
+     * Piped instance, so switching instances never leaks credentials.
+     */
+    suspend fun getPipedToken(): String? {
+        val token = secureTokenStore.getPipedToken() ?: return null
+        val snapshot = dataStore.data.first()
+        val active = UrlSecurityValidator.normalizeSafeBaseUrl(snapshot[PIPED_INSTANCE_URL])
+            ?: DEFAULT_PIPED_URL
+        val bound = snapshot[PIPED_TOKEN_INSTANCE].orEmpty()
+        return token.takeIf { bound.isNotBlank() && bound == active }
+    }
+
+    suspend fun savePipedSession(token: String, username: String, instanceUrl: String) {
+        val normalized = UrlSecurityValidator.normalizeSafeBaseUrl(instanceUrl) ?: return
+        if (token.isBlank()) return
+        secureTokenStore.savePipedToken(token)
+        dataStore.edit {
+            it[PIPED_USERNAME] = username.take(64)
+            it[PIPED_TOKEN_INSTANCE] = normalized
+        }
+    }
 
     fun getDubbingToken(): String? = secureTokenStore.getDubbingToken()
     fun setDubbingToken(token: String?) = secureTokenStore.saveDubbingToken(token)
 
     suspend fun setSourceMode(mode: String) {
-        val safe = if (mode in setOf("direct", "auto", "piped")) mode else DEFAULT_SOURCE_MODE
+        val safe = if (mode == "piped") "piped" else DEFAULT_SOURCE_MODE
         dataStore.edit { it[SOURCE_MODE] = safe }
     }
 
@@ -159,7 +198,6 @@ class PreferencesManager @Inject constructor(
         return true
     }
 
-    suspend fun setDisablePipedProxy(value: Boolean) = dataStore.edit { it[DISABLE_PIPED_PROXY] = value }
     suspend fun setDefaultQuality(value: String) = dataStore.edit { it[DEFAULT_QUALITY] = value }
     suspend fun setPlaybackSpeed(value: Float) = dataStore.edit {
         it[PLAYBACK_SPEED] = value.coerceIn(0.25f, 2.5f)
@@ -169,6 +207,7 @@ class PreferencesManager @Inject constructor(
     suspend fun setPipEnabled(value: Boolean) = dataStore.edit { it[PIP_ENABLED] = value }
     suspend fun setGesturesEnabled(value: Boolean) = dataStore.edit { it[GESTURES_ENABLED] = value }
     suspend fun setSponsorBlockEnabled(value: Boolean) = dataStore.edit { it[SPONSOR_BLOCK_ENABLED] = value }
+    suspend fun setSponsorAutoSkip(value: Boolean) = dataStore.edit { it[SPONSOR_AUTO_SKIP] = value }
     suspend fun setRydEnabled(value: Boolean) = dataStore.edit { it[RYD_ENABLED] = value }
     suspend fun setDeArrowEnabled(value: Boolean) = dataStore.edit { it[DEARROW_ENABLED] = value }
 
@@ -193,6 +232,8 @@ class PreferencesManager @Inject constructor(
     }
     suspend fun setHideShorts(value: Boolean) = dataStore.edit { it[HIDE_SHORTS] = value }
     suspend fun setSafeContentFilter(value: Boolean) = dataStore.edit { it[SAFE_CONTENT_FILTER] = value }
+    suspend fun setBlockWomenContent(value: Boolean) = dataStore.edit { it[BLOCK_WOMEN_CONTENT] = value }
+    suspend fun setBlockMusicContent(value: Boolean) = dataStore.edit { it[BLOCK_MUSIC_CONTENT] = value }
     suspend fun setBlockedKeywords(keywords: String) = dataStore.edit {
         it[BLOCKED_KEYWORDS] = keywords.take(500)
     }
@@ -210,11 +251,11 @@ class PreferencesManager @Inject constructor(
     suspend fun setAutoCheckUpdates(value: Boolean) = dataStore.edit {
         it[AUTO_CHECK_UPDATES] = value
     }
-    suspend fun setUsername(name: String?) = dataStore.edit {
-        if (name != null) it[PIPED_USERNAME] = name.take(64) else it.remove(PIPED_USERNAME)
-    }
     suspend fun logout() {
         secureTokenStore.savePipedToken(null)
-        dataStore.edit { it.remove(PIPED_USERNAME) }
+        dataStore.edit {
+            it.remove(PIPED_USERNAME)
+            it.remove(PIPED_TOKEN_INSTANCE)
+        }
     }
 }

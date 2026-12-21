@@ -42,11 +42,20 @@ interface LocalPlaylistDao {
     @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
     fun getAllPlaylists(): Flow<List<LocalPlaylistEntity>>
 
+    @Query("SELECT * FROM playlists WHERE id = :playlistId LIMIT 1")
+    fun getPlaylistById(playlistId: Long): Flow<LocalPlaylistEntity?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun createPlaylist(playlist: LocalPlaylistEntity): Long
 
     @Delete
     suspend fun deletePlaylist(playlist: LocalPlaylistEntity)
+
+    @Query("DELETE FROM playlists WHERE id = :playlistId")
+    suspend fun deletePlaylistById(playlistId: Long)
+
+    @Query("DELETE FROM playlist_videos WHERE playlistId = :playlistId")
+    suspend fun deleteVideosOfPlaylist(playlistId: Long)
 
     @Query("SELECT * FROM playlist_videos WHERE playlistId = :playlistId ORDER BY position ASC")
     fun getVideosForPlaylist(playlistId: Long): Flow<List<LocalPlaylistVideoEntity>>
@@ -62,6 +71,9 @@ interface LocalPlaylistDao {
 interface DownloadDao {
     @Query("SELECT * FROM downloads ORDER BY downloadedAt DESC")
     fun getAllDownloads(): Flow<List<DownloadEntity>>
+
+    @Query("SELECT * FROM downloads WHERE videoId = :videoId LIMIT 1")
+    suspend fun getByVideoId(videoId: String): DownloadEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(download: DownloadEntity)

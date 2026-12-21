@@ -188,6 +188,18 @@ fun SearchScreen(
                         onClearHistory = { viewModel.clearHistory() }
                     )
                 }
+                query.isNotBlank() -> {
+                    Box(
+                        Modifier.fillMaxSize().padding(24.dp),
+                        contentAlignment = androidx.compose.ui.Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.no_search_results),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     }

@@ -19,19 +19,16 @@
     <string name="save">Save</string>
     <string name="save_settings">Save Settings</string>
     <string name="settings_saved">Settings saved successfully</string>
-    <string name="ok">OK</string>
     <string name="close">Close</string>
     <string name="load_more">Load More</string>
     <string name="search_placeholder">Search videos, Quran, lectures, channels…</string>
     <string name="create">Create</string>
     <string name="delete">Delete</string>
-    <string name="report">Report</string>
 
     <!-- Video & Player -->
     <string name="views">views</string>
     <string name="subscribe">Subscribe</string>
     <string name="subscribed">Subscribed</string>
-    <string name="unsubscribe">Unsubscribe</string>
     <string name="related">Related</string>
     <string name="comments">Comments</string>
     <string name="chapters">Chapters</string>
@@ -44,20 +41,33 @@
     <string name="subtitles">Subtitles</string>
     <string name="subtitles_off">Off</string>
     <string name="speed">Speed</string>
-    <string name="brightness">Brightness</string>
-    <string name="volume">Volume</string>
     <string name="skip">Skip</string>
     <string name="download_started">Download started</string>
     <string name="download_failed">Download failed</string>
+    <string name="downloaded">Downloaded</string>
+    <string name="download_dialog_title">Download Video</string>
+    <string name="download_dialog_hint">Choose a video quality (video + audio) or audio only:</string>
+    <string name="download_no_stream">No downloadable audio or video stream is available for this video</string>
+    <string name="download_no_muxed_stream">No video stream with audio is available for download. Try Audio Only.</string>
+    <string name="download_in_progress">Downloading…</string>
+    <string name="download_complete_notice">Download complete</string>
+    <string name="download_failed_notice">Download failed</string>
+    <string name="download_delete">Delete download</string>
+    <string name="delete_download_confirm">Delete this downloaded file from your device?</string>
+    <string name="playing_offline">Playing from download (offline)</string>
+    <string name="comments_load_more">Load more comments</string>
+    <string name="comments_loading_more">Loading more comments…</string>
+    <string name="content_blocked_notice">This content is hidden by your moderation settings</string>
+    <string name="search_blocked_notice">This search is blocked by your content filter settings</string>
+    <string name="pip_unavailable">Picture-in-Picture is not available on this device</string>
+    <string name="pip_disabled">Picture-in-Picture is disabled in Settings</string>
     <string name="choose_quality">Choose Quality</string>
     <string name="audio_only">Audio Only (M4A)</string>
     <string name="add_to_playlist">Add to Playlist</string>
     <string name="new_playlist">New Playlist</string>
     <string name="playlist_name">Playlist Name</string>
-    <string name="added_to_playlist">Added to playlist</string>
     <string name="no_comments">No comments available</string>
     <string name="no_chapters">No chapters in this video</string>
-    <string name="swipe_hint">Swipe left or right to switch tabs</string>
 
     <!-- Dubbing & Translation -->
     <string name="dubbing_button">Dubbing</string>
@@ -82,12 +92,16 @@
     <string name="dubbed_subtitles_label">Dubbing Subtitles (VTT)</string>
 
     <!-- Moderation & Errors -->
+    <string name="block_channel">Block</string>
+    <string name="blocked_channels_title">Blocked Channels</string>
+    <string name="blocked_channels_desc">Channels you block are hidden from search, feeds, subscriptions and related videos.</string>
+    <string name="no_blocked_channels">No blocked channels</string>
+    <string name="unblock">Unblock</string>
+    <string name="unblocked_notice">Channel unblocked</string>
     <string name="moderation_dialog_title">Content Moderation</string>
-    <string name="moderation_dialog_desc">Hide channels you prefer not to see or record a content report.</string>
+    <string name="moderation_dialog_desc">Hide this channel from search results, feeds, subscriptions and related videos. You can unblock it later from Settings → Blocked Channels.</string>
     <string name="hide_channel">Hide This Channel</string>
-    <string name="report_content">Report Content</string>
     <string name="channel_hidden_notice">Channel hidden from your feeds</string>
-    <string name="report_recorded_notice">Report noted</string>
     <string name="error_unsafe_https_url">Invalid URL: HTTPS public address required</string>
     <string name="error_invalid_video">Invalid video identifier</string>
     <string name="error_no_safe_stream">No verified HTTPS stream available</string>
@@ -120,20 +134,48 @@
     <string name="downloads">Downloads</string>
     <string name="no_history">No watch history yet</string>
     <string name="no_downloads">No downloads yet</string>
+    <string name="downloads_header_desc">Downloaded files are stored only inside the app\'s private storage.</string>
+    <string name="playlist_video_count">%1$d videos</string>
+    <string name="channel_no_videos">No videos available on this channel</string>
+    <string name="no_search_results">No results found</string>
+    <string name="downloads_count">%1$d downloaded videos</string>
     <string name="no_playlists">No playlists yet</string>
+    <string name="no_playlist_found">Playlist not found</string>
+    <string name="playlist_empty">No videos in this playlist yet</string>
+    <string name="delete_playlist">Delete Playlist</string>
+    <string name="delete_playlist_confirm">Delete this playlist and all saved videos in it?</string>
+    <string name="remove_from_playlist">Remove</string>
     <string name="no_subscriptions">No subscribed channels yet.\nSubscribe to any channel and its latest videos will appear here.</string>
     <string name="subscribed_channels">Subscribed Channels</string>
     <string name="latest_from_subs">Latest Videos</string>
+    <string name="subs_feed_loading">Loading videos from your subscriptions…</string>
+    <string name="subs_feed_error">Some subscribed channels could not be loaded. Pull to refresh or try again later.</string>
+    <string name="subs_feed_empty">No recent videos found from your subscribed channels.</string>
+    <string name="channel_subscribers">%1$s subscribers</string>
+    <string name="refresh">Refresh</string>
     <string name="recent_searches">Recent Searches</string>
     <string name="history_cleared">History cleared</string>
+
+    <!-- Account / Piped Login -->
+    <string name="login_title">Piped Account</string>
+    <string name="login_desc">Sign in with your Piped account to load your Piped subscriptions and feed. Your password is sent only to your configured HTTPS Piped instance and is never stored.</string>
+    <string name="login_username">Username</string>
+    <string name="login_password">Password</string>
+    <string name="login_submit">Sign In</string>
+    <string name="login_logout">Sign Out</string>
+    <string name="login_success">Signed in successfully</string>
+    <string name="login_failed">Sign in failed. Check your username and password.</string>
+    <string name="login_requires_instance">Please configure a valid HTTPS Piped instance in Settings first.</string>
+    <string name="login_logged_in_as">Signed in as %1$s</string>
+    <string name="login_logged_out">Signed out</string>
+    <string name="settings_account">Account (Piped)</string>
+    <string name="settings_account_signed_out">Not signed in</string>
 
     <!-- Settings -->
     <string name="settings_source">Video Source (Engine)</string>
     <string name="settings_source_mode">Extraction Source</string>
     <string name="source_direct">Direct from YouTube (Recommended)</string>
     <string name="source_direct_desc">Fetches videos directly from YouTube with Piped failover</string>
-    <string name="source_auto">Auto (Direct + Piped Failover)</string>
-    <string name="source_auto_desc">Uses direct source first and rotates trusted Piped instances</string>
     <string name="source_piped">Piped Server Only</string>
     <string name="source_piped_desc">Routes requests through a trusted HTTPS Piped instance</string>
 
@@ -141,8 +183,6 @@
     <string name="settings_piped_instance">Piped Instance URL (HTTPS)</string>
     <string name="settings_piped_hint">https://pipedapi.kavin.rocks/</string>
     <string name="settings_piped_presets">Quick Instance Presets</string>
-    <string name="settings_disable_proxy">Disable Piped Proxy</string>
-    <string name="settings_disable_proxy_desc">Stream media directly (faster, reduces buffering)</string>
 
     <string name="settings_dubbing">Subtitles &amp; Voice Dubbing</string>
     <string name="settings_dubbing_server">Dubbing Server URL (HTTPS)</string>
@@ -153,23 +193,38 @@
     <string name="settings_hide_shorts_desc">Filter short-form distracting clips from feeds</string>
     <string name="settings_safe_filter">Safe Content Filter</string>
     <string name="settings_safe_filter_desc">Filter inappropriate titles and descriptions locally</string>
+    <string name="settings_block_women">Block Videos Showing Women</string>
+    <string name="settings_block_women_desc">Hide search results, suggestions, feeds and related videos whose titles, descriptions or channel names indicate women, beauty, fashion, dance or similar content</string>
+    <string name="settings_block_music">Block Music Content</string>
+    <string name="settings_block_music_desc">Hide songs, music videos, concerts, musical instruments and other music content from search, suggestions and feeds</string>
+    <string name="moderation_metadata_note">Note: content filtering works on titles, descriptions and channel names. It cannot visually inspect video frames or thumbnails.</string>
     <string name="settings_blocked_keywords">Blocked Keywords</string>
     <string name="settings_blocked_keywords_hint">Comma-separated keywords to hide</string>
 
     <string name="settings_playback">Playback &amp; Gestures</string>
     <string name="settings_quality">Default Quality</string>
+    <string name="quality_auto">Auto</string>
+    <string name="quality_1080p">1080p</string>
+    <string name="quality_720p">720p</string>
+    <string name="quality_480p">480p</string>
+    <string name="quality_360p">360p</string>
+    <string name="quality_240p">240p</string>
+    <string name="settings_playback_speed">Default Playback Speed</string>
+    <string name="speed_value">%1$s×</string>
     <string name="settings_autoplay">Autoplay</string>
     <string name="settings_autoplay_desc">Automatically play video on load</string>
     <string name="settings_background">Background Playback</string>
     <string name="settings_background_desc">Keep playing audio when leaving the app</string>
     <string name="settings_pip">Picture in Picture (PiP)</string>
-    <string name="settings_pip_desc">Floating mini player when pressing Home</string>
+    <string name="settings_pip_desc">Enter a floating mini player when pressing Home or tapping PiP</string>
     <string name="settings_gestures">Player Swipe Gestures</string>
     <string name="settings_gestures_desc">Brightness (left), Volume (right), Seek (horizontal), Double-tap ±10s</string>
 
     <string name="settings_enhancements">Enhancements</string>
     <string name="settings_sponsorblock">SponsorBlock</string>
-    <string name="settings_sponsorblock_desc">Allow skipping sponsor segments manually</string>
+    <string name="settings_sponsorblock_desc">Skip sponsor segments inside the player</string>
+    <string name="settings_sponsor_autoskip">Auto-skip sponsor segments</string>
+    <string name="settings_sponsor_autoskip_desc">Skip sponsor segments automatically; when off, show a manual Skip button instead</string>
     <string name="settings_ryd">Return YouTube Dislike</string>
     <string name="settings_ryd_desc">Show dislike count on videos</string>
     <string name="settings_dearrow">DeArrow</string>
@@ -187,6 +242,14 @@
     <string name="lang_ar">العربية</string>
     <string name="lang_en">English</string>
     <string name="settings_region">Content Region</string>
+    <string name="region_sa">Saudi Arabia</string>
+    <string name="region_eg">Egypt</string>
+    <string name="region_ae">UAE</string>
+    <string name="region_kw">Kuwait</string>
+    <string name="region_qa">Qatar</string>
+    <string name="region_ma">Morocco</string>
+    <string name="region_us">United States</string>
+    <string name="region_gb">United Kingdom</string>
 
     <string name="settings_storage">Data &amp; Sources</string>
     <string name="clear_watch_history">Clear Watch History</string>
@@ -210,4 +273,12 @@
     <string name="update_grant_install_permission">Please allow installing updates from this app in Android Settings, then tap Install Now.</string>
     <string name="update_check_failed">Unable to check for updates right now.</string>
     <string name="update_download_failed">Update download failed. Please try again.</string>
+    <string name="update_manual_install_required">This update is not signed with the same key as the installed app. Opening the GitHub release page for manual installation.</string>
+
+    <!-- Background Playback Notification -->
+    <string name="notification_channel_playback">Playback</string>
+    <string name="notification_channel_playback_desc">Shown while audio is playing in the background</string>
+    <string name="notification_playback_title">MuslimTube is playing</string>
+    <string name="notification_playback_text">Audio playback is active</string>
+    <string name="notification_action_stop">Stop</string>
 </resources>

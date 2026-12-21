@@ -5,82 +5,85 @@ import retrofit2.http.*
 
 /**
  * Piped REST API service.
- * Dynamic target instance URL is rewritten per-request by DynamicPipedHostInterceptor
- * to support instant instance failover without restarting the app.
+ *
+ * Every endpoint receives an absolute, already-validated HTTPS URL via [Url]
+ * so that each request is routed to its own Piped instance. This avoids
+ * mutable global host state and guarantees that concurrent failover requests
+ * (or authenticated requests carrying a Bearer token) can never be rewritten
+ * to a different host.
  */
 interface PipedApiService {
 
-    @GET("streams/{videoId}")
-    suspend fun getStreams(@Path("videoId") videoId: String): StreamResponse
+    @GET
+    suspend fun getStreams(@Url url: String): StreamResponse
 
-    @GET("trending")
-    suspend fun getTrending(@Query("region") region: String = "SA"): List<StreamItem>
+    @GET
+    suspend fun getTrending(
+        @Url url: String,
+        @Query("region") region: String = "SA"
+    ): List<StreamItem>
 
-    @GET("search")
+    @GET
     suspend fun search(
+        @Url url: String,
         @Query("q") query: String,
         @Query("filter") filter: String = "all",
         @Query("nextpage") nextpage: String? = null
     ): SearchResult
 
-    @GET("nextpage/search")
+    @GET
     suspend fun searchNextPage(
+        @Url url: String,
         @Query("q") query: String,
         @Query("filter") filter: String = "all",
         @Query("nextpage") nextpage: String
     ): SearchResult
 
-    @GET("channel/{channelId}")
-    suspend fun getChannel(@Path("channelId") channelId: String): Channel
+    @GET
+    suspend fun getChannel(@Url url: String): Channel
 
-    @GET("nextpage/channel/{channelId}")
+    @GET
     suspend fun getChannelNextPage(
-        @Path("channelId") channelId: String,
+        @Url url: String,
         @Query("nextpage") nextpage: String
     ): Channel
 
-    @GET("playlists/{playlistId}")
-    suspend fun getPlaylist(@Path("playlistId") playlistId: String): PlaylistResponse
+    @GET
+    suspend fun getPlaylist(@Url url: String): PlaylistResponse
 
-    @GET("nextpage/playlists/{playlistId}")
-    suspend fun getPlaylistNextPage(
-        @Path("playlistId") playlistId: String,
-        @Query("nextpage") nextpage: String
-    ): PlaylistResponse
+    @GET
+    suspend fun getComments(@Url url: String): CommentsResponse
 
-    @GET("comments/{videoId}")
-    suspend fun getComments(@Path("videoId") videoId: String): CommentsResponse
-
-    @GET("nextpage/comments/{videoId}")
+    @GET
     suspend fun getCommentsNextPage(
-        @Path("videoId") videoId: String,
+        @Url url: String,
         @Query("nextpage") nextpage: String
     ): CommentsResponse
 
-    @GET("suggestions")
-    suspend fun getSearchSuggestions(@Query("query") query: String): List<String>
+    @GET
+    suspend fun getSearchSuggestions(
+        @Url url: String,
+        @Query("query") query: String
+    ): List<String>
 
     // Authenticated endpoints pass token in Authorization header (never in URL query string)
-    @POST("login")
-    suspend fun login(@Body body: Map<String, String>): Map<String, String>
-
-    @GET("feed")
-    suspend fun getFeed(@Header("Authorization") authHeader: String): List<StreamItem>
-
-    @GET("subscriptions")
-    suspend fun getSubscriptions(@Header("Authorization") authHeader: String): List<SubscriptionItem>
-
-    @POST("subscribe")
-    suspend fun subscribe(
-        @Header("Authorization") authHeader: String,
+    @POST
+    suspend fun login(
+        @Url url: String,
         @Body body: Map<String, String>
-    )
+    ): Map<String, String>
 
-    @POST("unsubscribe")
-    suspend fun unsubscribe(
-        @Header("Authorization") authHeader: String,
-        @Body body: Map<String, String>
-    )
+    @GET
+    suspend fun getFeed(
+        @Url url: String,
+        @Header("Authorization") authHeader: String
+    ): List<StreamItem>
+
+    @GET
+    suspend fun getSubscriptions(
+        @Url url: String,
+        @Header("Authorization") authHeader: String
+    ): List<SubscriptionItem>
 }
 
 data class SubscriptionItem(

@@ -16,10 +16,8 @@ object UrlSecurityValidator {
     private val PLAYLIST_ID_REGEX = Regex("^[A-Za-z0-9_-]{8,64}$")
 
     val TRUSTED_PIPED_PRESETS = listOf(
-        "https://pipedapi.kavin.rocks/",
-        "https://pipedapi.tokhmi.xyz/",
-        "https://pipedapi.moomoo.me/",
-        "https://pipedapi.adminforge.de/"
+        "https://pipedapi.ducks.party/",
+        "https://api.piped.private.coffee/"
     )
 
     /** Extract and strictly validate a 11-character video ID from a raw ID or URL. */

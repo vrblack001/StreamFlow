@@ -39,6 +39,8 @@ import dev.streamflow.android.data.model.DubbingState
 import dev.streamflow.android.ui.theme.IslamicEmerald
 import dev.streamflow.android.ui.theme.IslamicEmeraldAccessible
 import dev.streamflow.android.ui.theme.IslamicGold
+import dev.streamflow.android.utils.DownloadProgress
+import dev.streamflow.android.utils.DownloadStatus
 import dev.streamflow.android.utils.formatDuration
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -464,29 +466,44 @@ fun SponsorSkipBanner(category: String, onSkip: () -> Unit) {
     }
 }
 
-/** Video action buttons row: Dislike stats (RYD), Share, Dubbing, Report, Save */
+/**
+ * Video stats (read-only likes / dislikes from Return YouTube Dislike) plus
+ * working action buttons: Dubbing, Download, Share, Save, Block channel.
+ */
 @Composable
 fun VideoActionsRow(
     likes: Long,
     dislikes: Long,
+    downloadStatus: DownloadProgress? = null,
     onDubbing: () -> Unit,
+    onDownload: () -> Unit,
     onShare: () -> Unit,
     onSave: () -> Unit,
-    onReport: () -> Unit
+    onBlockChannel: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.Top
     ) {
-        VideoActionButton(
-            icon = Icons.Default.ThumbUp,
-            label = likes.formatCompact(),
-            onClick = {}
+        VideoStats(
+            likes = likes,
+            dislikes = dislikes
         )
         VideoActionButton(
             icon = Icons.Default.RecordVoiceOver,
             label = stringResource(R.string.dubbing_button),
             onClick = onDubbing
+        )
+        VideoActionButton(
+            icon = if (downloadStatus?.status == DownloadStatus.DOWNLOADING)
+                Icons.Default.Downloading else Icons.Default.Download,
+            label = when (downloadStatus?.status) {
+                DownloadStatus.DOWNLOADING -> "${downloadStatus.percent}%"
+                DownloadStatus.COMPLETED -> stringResource(R.string.downloaded)
+                else -> stringResource(R.string.download)
+            },
+            onClick = onDownload
         )
         VideoActionButton(
             icon = Icons.Default.Share,
@@ -499,10 +516,38 @@ fun VideoActionsRow(
             onClick = onSave
         )
         VideoActionButton(
-            icon = Icons.Default.Flag,
-            label = stringResource(R.string.report),
-            onClick = onReport
+            icon = Icons.Default.Block,
+            label = stringResource(R.string.block_channel),
+            onClick = onBlockChannel
         )
+    }
+}
+
+@Composable
+private fun VideoStats(likes: Long, dislikes: Long) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.padding(horizontal = 2.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(
+                Icons.Default.ThumbUp,
+                contentDescription = stringResource(R.string.like),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(likes.formatCompact(), style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(
+                Icons.Default.ThumbDown,
+                contentDescription = stringResource(R.string.dislike),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(dislikes.formatCompact(), style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
 

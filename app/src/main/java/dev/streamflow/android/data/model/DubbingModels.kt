@@ -17,18 +17,6 @@ data class DubbingJobResponse(
     val errorMessage: String? = null
 )
 
-data class PresignedUploadRequest(
-    val fileName: String,
-    val contentType: String,
-    val contentLengthBytes: Long
-)
-
-data class PresignedUploadResponse(
-    val uploadUrl: String = "",
-    val assetKey: String = "",
-    val expiresInSeconds: Int = 300
-)
-
 enum class DubbingStage {
     IDLE,
     NOT_CONFIGURED,

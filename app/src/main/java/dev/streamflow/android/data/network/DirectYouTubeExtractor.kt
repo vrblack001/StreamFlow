@@ -30,22 +30,27 @@ class DirectYouTubeExtractor @Inject constructor() {
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
 
-    private fun StreamInfoItem.toStreamItem(): StreamItem = StreamItem(
-        url = url ?: "",
-        type = "stream",
-        title = name ?: "",
-        thumbnail = thumbnails.maxByOrNull { it.height }?.url ?: "",
-        uploaderName = uploaderName ?: "",
-        uploaderUrl = uploaderUrl ?: "",
-        uploaderAvatar = uploaderAvatars.firstOrNull()?.url,
-        uploaderVerified = isUploaderVerified,
-        duration = duration,
-        views = viewCount,
-        uploaded = 0L,
-        uploadedDate = textualUploadDate,
-        shortDescription = shortDescription,
-        isShort = duration in 1..60
-    )
+    private fun StreamInfoItem.toStreamItem(): StreamItem {
+        val safeUrl = url ?: ""
+        return StreamItem(
+            url = safeUrl,
+            type = "stream",
+            title = name ?: "",
+            thumbnail = thumbnails.maxByOrNull { it.height }?.url ?: "",
+            uploaderName = uploaderName ?: "",
+            uploaderUrl = uploaderUrl ?: "",
+            uploaderAvatar = uploaderAvatars.firstOrNull()?.url,
+            uploaderVerified = isUploaderVerified,
+            duration = duration,
+            views = viewCount,
+            uploaded = 0L,
+            uploadedDate = textualUploadDate,
+            shortDescription = shortDescription,
+            // Only real YouTube Shorts links are treated as Shorts; regular
+            // short clips (<= 60s) must stay visible in feeds.
+            isShort = safeUrl.contains("/shorts/", ignoreCase = true)
+        )
+    }
 
     private fun convertInfoItem(item: InfoItem): StreamItem? = when (item) {
         is StreamInfoItem -> item.toStreamItem()
@@ -155,7 +160,10 @@ class DirectYouTubeExtractor @Inject constructor() {
                 dislikes = -1L,
                 hls = info.hlsUrl,
                 dash = info.dashMpdUrl,
-                videoStreams = if (videoStreams.isNotEmpty()) videoStreams else videoOnlyStreams,
+                // Expose adaptive (video-only) qualities too; the player merges
+                // them with the best audio stream. Muxed streams stay first so
+                // downloads prefer progressive files.
+                videoStreams = videoStreams + videoOnlyStreams,
                 audioStreams = audioStreams,
                 relatedStreams = relatedItems,
                 chapters = chapters,
@@ -211,17 +219,6 @@ class DirectYouTubeExtractor @Inject constructor() {
         }
     }
 
-    // ─── Search Suggestions ───────────────────────────────────────────────────
-
-    suspend fun getSuggestions(query: String): Result<List<String>> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                // NewPipeExtractor doesn't expose suggestions directly;
-                // return empty list so VideoRepository falls back to Piped
-                emptyList()
-            }
-        }
-
     // ─── Comments ─────────────────────────────────────────────────────────────
 
     suspend fun getComments(
@@ -230,37 +227,47 @@ class DirectYouTubeExtractor @Inject constructor() {
     ): Result<CommentsResponse> = withContext(Dispatchers.IO) {
         runCatching {
             val url = "https://www.youtube.com/watch?v=$videoId"
-            val commentsInfo = CommentsInfo.getInfo(youtube, url)
-
-            val converted = commentsInfo.relatedItems.map { c ->
-                Comment(
-                    author = c.uploaderName ?: "",
-                    thumbnail = c.uploaderAvatars.firstOrNull()?.url ?: "",
-                    commentId = c.commentId ?: "",
-                    commentText = c.commentText?.content ?: "",
-                    commentedTime = c.textualUploadDate ?: "",
-                    likeCount = c.likeCount.toLong(),
-                    replyCount = c.replyCount,
-                    isPinned = c.isPinned,
-                    isHearted = c.isHeartedByUploader,
-                    isUploaderVerified = c.isUploaderVerified
+            if (nextPage.isNullOrBlank()) {
+                val info = CommentsInfo.getInfo(youtube, url)
+                CommentsResponse(
+                    comments = info.relatedItems.map { convertComment(it) },
+                    nextpage = if (info.hasNextPage()) info.nextPage?.url else null,
+                    disabled = info.isCommentsDisabled
+                )
+            } else {
+                val page = CommentsInfo.getMoreItems(youtube, url, Page(nextPage))
+                CommentsResponse(
+                    comments = page.items.map { convertComment(it) },
+                    nextpage = if (page.hasNextPage()) page.nextPage?.url else null,
+                    disabled = false
                 )
             }
-
-            CommentsResponse(
-                comments = converted,
-                nextpage = if (commentsInfo.hasNextPage()) commentsInfo.nextPage?.url else null,
-                disabled = commentsInfo.isCommentsDisabled
-            )
         }
     }
+
+    private fun convertComment(c: org.schabi.newpipe.extractor.comments.CommentsInfoItem): Comment =
+        Comment(
+            author = c.uploaderName ?: "",
+            thumbnail = c.uploaderAvatars.firstOrNull()?.url ?: "",
+            commentId = c.commentId ?: "",
+            commentText = c.commentText?.content ?: "",
+            commentedTime = c.textualUploadDate ?: "",
+            likeCount = c.likeCount.toLong(),
+            replyCount = c.replyCount,
+            isPinned = c.isPinned,
+            isHearted = c.isHeartedByUploader,
+            isUploaderVerified = c.isUploaderVerified
+        )
 
     // ─── Channel ──────────────────────────────────────────────────────────────
 
     suspend fun getChannel(channelId: String): Result<Channel> = withContext(Dispatchers.IO) {
         runCatching {
-            val channelUrl = if (channelId.startsWith("http")) channelId
-            else "https://www.youtube.com/channel/$channelId"
+            val channelUrl = when {
+                channelId.startsWith("http") -> channelId
+                channelId.startsWith("@") -> "https://www.youtube.com/$channelId"
+                else -> "https://www.youtube.com/channel/$channelId"
+            }
             val channelInfo = ChannelInfo.getInfo(youtube, channelUrl)
             Channel(
                 id = channelId,

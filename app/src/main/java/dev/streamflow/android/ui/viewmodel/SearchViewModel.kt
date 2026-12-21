@@ -9,6 +9,7 @@ import dev.streamflow.android.R
 import dev.streamflow.android.data.local.dao.SearchHistoryDao
 import dev.streamflow.android.data.local.entity.SearchHistoryEntity
 import dev.streamflow.android.data.model.StreamItem
+import dev.streamflow.android.data.repository.ContentBlockedException
 import dev.streamflow.android.data.repository.VideoRepository
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -48,6 +49,9 @@ class SearchViewModel @Inject constructor(
 
     fun onQueryChanged(query: String) {
         suggestionJob?.cancel()
+        _uiState.update {
+            it.copy(results = emptyList(), nextpage = null, error = null, isLoading = false, isLoadingMore = false)
+        }
         if (query.trim().length < 2) {
             _suggestions.value = emptyList()
             return
@@ -64,12 +68,12 @@ class SearchViewModel @Inject constructor(
         if (clean.isEmpty()) return
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null, results = emptyList()) }
+            _uiState.update { it.copy(isLoading = true, error = null, results = emptyList(), nextpage = null) }
             _suggestions.value = emptyList()
-            searchHistoryDao.insert(SearchHistoryEntity(query = clean))
 
             repository.search(clean, filter)
                 .onSuccess { result ->
+                    searchHistoryDao.insert(SearchHistoryEntity(query = clean))
                     _uiState.update {
                         it.copy(
                             results = result.items,
@@ -78,9 +82,16 @@ class SearchViewModel @Inject constructor(
                         )
                     }
                 }
-                .onFailure {
+                .onFailure { e ->
                     _uiState.update {
-                        it.copy(isLoading = false, error = context.getString(R.string.error_load_content_generic))
+                        it.copy(
+                            isLoading = false,
+                            nextpage = null,
+                            error = if (e is ContentBlockedException)
+                                context.getString(R.string.search_blocked_notice)
+                            else
+                                context.getString(R.string.error_load_content_generic)
+                        )
                     }
                 }
         }
@@ -94,7 +105,8 @@ class SearchViewModel @Inject constructor(
                 .onSuccess { result ->
                     _uiState.update { state ->
                         state.copy(
-                            results = state.results + result.items,
+                            results = (state.results + result.items)
+                                .distinctBy { it.videoId.ifBlank { it.url } },
                             nextpage = result.nextpage,
                             isLoadingMore = false
                         )
@@ -107,8 +119,10 @@ class SearchViewModel @Inject constructor(
     }
 
     fun clearSearch() {
-        _uiState.update { it.copy(results = emptyList(), error = null, nextpage = null, isLoading = false) }
         _suggestions.value = emptyList()
+        _uiState.update {
+            it.copy(results = emptyList(), error = null, nextpage = null, isLoading = false, isLoadingMore = false)
+        }
     }
 
     fun clearHistory() {

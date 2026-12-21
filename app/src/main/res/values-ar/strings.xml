@@ -19,19 +19,16 @@
     <string name="save">حفظ</string>
     <string name="save_settings">حفظ الإعدادات</string>
     <string name="settings_saved">تم حفظ الإعدادات بنجاح</string>
-    <string name="ok">موافق</string>
     <string name="close">إغلاق</string>
     <string name="load_more">تحميل المزيد</string>
     <string name="search_placeholder">ابحث عن قرآن، دروس، مقاطع، قنوات…</string>
     <string name="create">إنشاء</string>
     <string name="delete">حذف</string>
-    <string name="report">إبلاغ</string>
 
     <!-- الفيديو والمشغل -->
     <string name="views">مشاهدة</string>
     <string name="subscribe">اشتراك</string>
     <string name="subscribed">مشترك ✓</string>
-    <string name="unsubscribe">إلغاء الاشتراك</string>
     <string name="related">ذات صلة</string>
     <string name="comments">التعليقات</string>
     <string name="chapters">الفصول</string>
@@ -44,20 +41,33 @@
     <string name="subtitles">الترجمة النصية</string>
     <string name="subtitles_off">إيقاف</string>
     <string name="speed">السرعة</string>
-    <string name="brightness">السطوع</string>
-    <string name="volume">الصوت</string>
     <string name="skip">تخطي</string>
     <string name="download_started">بدأ التحميل</string>
     <string name="download_failed">فشل التحميل</string>
+    <string name="downloaded">تم التحميل</string>
+    <string name="download_dialog_title">تنزيل الفيديو</string>
+    <string name="download_dialog_hint">اختر جودة الفيديو (فيديو مع صوت) أو الصوت فقط:</string>
+    <string name="download_no_stream">لا يوجد مسار صوتي أو مرئي قابل للتنزيل لهذا الفيديو</string>
+    <string name="download_no_muxed_stream">لا يوجد مسار فيديو مع صوت قابل للتنزيل. جرّب خيار الصوت فقط.</string>
+    <string name="download_in_progress">جارٍ التنزيل…</string>
+    <string name="download_complete_notice">اكتمل التنزيل</string>
+    <string name="download_failed_notice">فشل التنزيل</string>
+    <string name="download_delete">حذف التنزيل</string>
+    <string name="delete_download_confirm">هل تريد حذف الملف الذي تم تنزيله من جهازك؟</string>
+    <string name="playing_offline">التشغيل من التنزيل (بدون اتصال)</string>
+    <string name="comments_load_more">تحميل المزيد من التعليقات</string>
+    <string name="comments_loading_more">جارٍ تحميل المزيد من التعليقات…</string>
+    <string name="content_blocked_notice">هذا المحتوى محجوب وفق إعدادات تصفية المحتوى</string>
+    <string name="search_blocked_notice">كلمة البحث هذه محجوبة وفق إعدادات تصفية المحتوى</string>
+    <string name="pip_unavailable">صورة داخل صورة غير متاحة على هذا الجهاز</string>
+    <string name="pip_disabled">صورة داخل صورة معطلة في الإعدادات</string>
     <string name="choose_quality">اختر الجودة</string>
     <string name="audio_only">صوت فقط (M4A)</string>
     <string name="add_to_playlist">إضافة إلى قائمة تشغيل</string>
     <string name="new_playlist">قائمة تشغيل جديدة</string>
     <string name="playlist_name">اسم القائمة</string>
-    <string name="added_to_playlist">تمت الإضافة إلى القائمة</string>
     <string name="no_comments">لا توجد تعليقات</string>
     <string name="no_chapters">لا توجد فصول لهذا الفيديو</string>
-    <string name="swipe_hint">اسحب يميناً أو يساراً للتبديل بين التبويبات</string>
 
     <!-- الدبلجة والترجمة -->
     <string name="dubbing_button">دبلجة</string>
@@ -82,12 +92,16 @@
     <string name="dubbed_subtitles_label">ترجمة الدبلجة (VTT)</string>
 
     <!-- الضوابط والأخطاء -->
-    <string name="moderation_dialog_title">الضوابط والإبلاغ</string>
-    <string name="moderation_dialog_desc">يمكنك إخفاء هذه القناة من نتائجك أو تسجيل بلاغ عن المحتوى.</string>
+    <string name="block_channel">حجب القناة</string>
+    <string name="blocked_channels_title">القنوات المحجوبة</string>
+    <string name="blocked_channels_desc">تُخفى القنوات التي تحجبها من البحث والموجزات والاشتراكات والمقاطع ذات الصلة.</string>
+    <string name="no_blocked_channels">لا توجد قنوات محجوبة</string>
+    <string name="unblock">إلغاء الحجب</string>
+    <string name="unblocked_notice">تم إلغاء حجب القناة</string>
+    <string name="moderation_dialog_title">الضوابط</string>
+    <string name="moderation_dialog_desc">إخفاء هذه القناة من نتائج البحث والموجزات والاشتراكات والمقاطع ذات الصلة. يمكنك إلغاء الحجب لاحقاً من الإعدادات ← القنوات المحجوبة.</string>
     <string name="hide_channel">إخفاء هذه القناة</string>
-    <string name="report_content">الإبلاغ عن المحتوى</string>
     <string name="channel_hidden_notice">تم إخفاء القناة من موجزك</string>
-    <string name="report_recorded_notice">تم تسجيل البلاغ</string>
     <string name="error_unsafe_https_url">رابط غير صالح: يلزم رابط HTTPS عام وآمن</string>
     <string name="error_invalid_video">معرّف الفيديو غير صالح</string>
     <string name="error_no_safe_stream">لا يتوفر رابط بث HTTPS آمن</string>
@@ -120,20 +134,48 @@
     <string name="downloads">التحميلات</string>
     <string name="no_history">سجل المشاهدة فارغ</string>
     <string name="no_downloads">لا توجد تحميلات بعد</string>
+    <string name="downloads_header_desc">تُحفظ الملفات المنزّلة داخل مساحة التخزين الخاصة بالتطبيق فقط.</string>
+    <string name="playlist_video_count">%1$d مقطع</string>
+    <string name="channel_no_videos">لا توجد مقاطع متاحة في هذه القناة</string>
+    <string name="no_search_results">لا توجد نتائج</string>
+    <string name="downloads_count">%1$d فيديو منزّل</string>
     <string name="no_playlists">لا توجد قوائم تشغيل بعد</string>
+    <string name="no_playlist_found">قائمة التشغيل غير موجودة</string>
+    <string name="playlist_empty">لا توجد مقاطع في هذه القائمة بعد</string>
+    <string name="delete_playlist">حذف القائمة</string>
+    <string name="delete_playlist_confirm">هل تريد حذف هذه القائمة وكل المقاطع المحفوظة فيها؟</string>
+    <string name="remove_from_playlist">إزالة</string>
     <string name="no_subscriptions">لا توجد قنوات مشتركة بعد.\nاشترك في أي قناة لتظهر أحدث مقاطعها هنا تلقائياً.</string>
     <string name="subscribed_channels">القنوات المشترك بها</string>
     <string name="latest_from_subs">أحدث المقاطع</string>
+    <string name="subs_feed_loading">جارٍ تحميل مقاطع القنوات المشترك بها…</string>
+    <string name="subs_feed_error">تعذر تحميل بعض القنوات المشترك بها. حدّث القائمة أو حاول لاحقاً.</string>
+    <string name="subs_feed_empty">لا توجد مقاطع حديثة من القنوات المشترك بها.</string>
+    <string name="channel_subscribers">%1$s مشترك</string>
+    <string name="refresh">تحديث</string>
     <string name="recent_searches">عمليات البحث الأخيرة</string>
     <string name="history_cleared">تم مسح السجل</string>
+
+    <!-- الحساب وتسجيل الدخول عبر Piped -->
+    <string name="login_title">حساب Piped</string>
+    <string name="login_desc">سجّل الدخول بحساب Piped لتحميل اشتراكاتك وموجزك من Piped. تُرسل كلمة المرور فقط إلى خادم Piped الآمن (HTTPS) الذي حددته ولا تُحفظ أبداً.</string>
+    <string name="login_username">اسم المستخدم</string>
+    <string name="login_password">كلمة المرور</string>
+    <string name="login_submit">تسجيل الدخول</string>
+    <string name="login_logout">تسجيل الخروج</string>
+    <string name="login_success">تم تسجيل الدخول بنجاح</string>
+    <string name="login_failed">فشل تسجيل الدخول. تحقق من اسم المستخدم وكلمة المرور.</string>
+    <string name="login_requires_instance">يرجى ضبط خادم Piped صالح (HTTPS) في الإعدادات أولاً.</string>
+    <string name="login_logged_in_as">تم تسجيل الدخول باسم %1$s</string>
+    <string name="login_logged_out">تم تسجيل الخروج</string>
+    <string name="settings_account">الحساب (Piped)</string>
+    <string name="settings_account_signed_out">لم يتم تسجيل الدخول</string>
 
     <!-- الإعدادات -->
     <string name="settings_source">مصدر الفيديوهات (المحرك)</string>
     <string name="settings_source_mode">طريقة جلب المقاطع</string>
     <string name="source_direct">مباشرة (مع احتياطي Piped)</string>
     <string name="source_direct_desc">يجلب البث مباشرة مع التبديل التلقائي لخوادم Piped الموثوقة عند الحاجة</string>
-    <string name="source_auto">تلقائي (يوتيوب مباشر + تبديل Piped)</string>
-    <string name="source_auto_desc">يحاول من المصدر المباشر أولاً وينتقل لقائمة خوادم Piped الآمنة</string>
     <string name="source_piped">عبر خادم Piped الآمن فقط</string>
     <string name="source_piped_desc">يمرر الطلبات عبر خوادم Piped المشفّرة (HTTPS)</string>
 
@@ -141,8 +183,6 @@
     <string name="settings_piped_instance">رابط خادم Piped (HTTPS)</string>
     <string name="settings_piped_hint">https://pipedapi.kavin.rocks/</string>
     <string name="settings_piped_presets">خوادم Piped جاهزة</string>
-    <string name="settings_disable_proxy">تعطيل وكيل Piped</string>
-    <string name="settings_disable_proxy_desc">بث الفيديو مباشرةً (أسرع ويقلل التقطيع)</string>
 
     <string name="settings_dubbing">الترجمة والدبلجة الصوتية</string>
     <string name="settings_dubbing_server">رابط خادم الدبلجة (HTTPS)</string>
@@ -153,23 +193,38 @@
     <string name="settings_hide_shorts_desc">إخفاء المقاطع السريعة المشتّتة من القوائم</string>
     <string name="settings_safe_filter">مرشّح المحتوى الآمن</string>
     <string name="settings_safe_filter_desc">تصفية العناوين والأوصاف غير الملائمة محلياً</string>
+    <string name="settings_block_women">حجب المقاطع التي تظهر فيها نساء</string>
+    <string name="settings_block_women_desc">إخفاء نتائج البحث والاقتراحات والموجزات والمقاطع ذات الصلة التي تشير عناوينها أو أوصافها أو أسماء قنواتها إلى النساء أو التجميل أو الأزياء أو الرقص أو ما شابه</string>
+    <string name="settings_block_music">حجب المحتوى الموسيقي</string>
+    <string name="settings_block_music_desc">إخفاء الأغاني ومقاطع الغناء والحفلات والآلات الموسيقية وسائر المحتوى الموسيقي من البحث والاقتراحات والموجزات</string>
+    <string name="moderation_metadata_note">ملاحظة: تعتمد تصفية المحتوى على العناوين والأوصاف وأسماء القنوات، ولا يمكنها فحص مشاهد الفيديو أو الصور المصغرة بصرياً.</string>
     <string name="settings_blocked_keywords">كلمات محظورة</string>
     <string name="settings_blocked_keywords_hint">أدخل كلمات مفصولة بفاصلة لإخفاء نتائجها</string>
 
     <string name="settings_playback">التشغيل والإيماءات</string>
     <string name="settings_quality">الجودة الافتراضية</string>
+    <string name="quality_auto">تلقائي</string>
+    <string name="quality_1080p">1080p</string>
+    <string name="quality_720p">720p</string>
+    <string name="quality_480p">480p</string>
+    <string name="quality_360p">360p</string>
+    <string name="quality_240p">240p</string>
+    <string name="settings_playback_speed">سرعة التشغيل الافتراضية</string>
+    <string name="speed_value">%1$s×</string>
     <string name="settings_autoplay">التشغيل التلقائي</string>
     <string name="settings_autoplay_desc">تشغيل الفيديو فور تحميله</string>
     <string name="settings_background">التشغيل في الخلفية</string>
     <string name="settings_background_desc">استمرار تشغيل الصوت عند الخروج من التطبيق</string>
     <string name="settings_pip">صورة داخل صورة (PiP)</string>
-    <string name="settings_pip_desc">نافذة مصغرة عائمة عند العودة للشاشة الرئيسية</string>
+    <string name="settings_pip_desc">الانتقال إلى نافذة عائمة مصغرة عند الضغط على زر الرئيسية أو زر PiP</string>
     <string name="settings_gestures">إيماءات مشغّل الفيديو</string>
     <string name="settings_gestures_desc">السطوع (يسار)، الصوت (يمين)، التقديم والتأخير (أفقي)، نقر مزدوج ±10 ثوانٍ</string>
 
     <string name="settings_enhancements">الإضافات الذكية</string>
     <string name="settings_sponsorblock">SponsorBlock</string>
-    <string name="settings_sponsorblock_desc">إظهار زر تخطي الرعايات داخل المشغل</string>
+    <string name="settings_sponsorblock_desc">تخطي فقرات الرعاية داخل المشغل</string>
+    <string name="settings_sponsor_autoskip">تخطي فقرات الرعاية تلقائياً</string>
+    <string name="settings_sponsor_autoskip_desc">تخطي فقرات الرعاية تلقائياً، وعند الإيقاف يظهر زر تخطي يدوي بدلاً منها</string>
     <string name="settings_ryd">Return YouTube Dislike</string>
     <string name="settings_ryd_desc">إظهار إحصاءات عدم الإعجاب</string>
     <string name="settings_dearrow">DeArrow</string>
@@ -187,6 +242,14 @@
     <string name="lang_ar">العربية</string>
     <string name="lang_en">English</string>
     <string name="settings_region">منطقة المحتوى</string>
+    <string name="region_sa">السعودية</string>
+    <string name="region_eg">مصر</string>
+    <string name="region_ae">الإمارات</string>
+    <string name="region_kw">الكويت</string>
+    <string name="region_qa">قطر</string>
+    <string name="region_ma">المغرب</string>
+    <string name="region_us">الولايات المتحدة</string>
+    <string name="region_gb">المملكة المتحدة</string>
 
     <!-- البيانات والمصادر -->
     <string name="settings_storage">البيانات والمصادر</string>
@@ -211,4 +274,12 @@
     <string name="update_grant_install_permission">اسمح بتثبيت التطبيقات من هذا المصدر في إعدادات النظام، ثم اضغط تثبيت الآن.</string>
     <string name="update_check_failed">تعذر التحقق من التحديثات حالياً.</string>
     <string name="update_download_failed">فشل تنزيل التحديث. يرجى المحاولة مجدداً.</string>
+    <string name="update_manual_install_required">هذا التحديث غير موقّع بنفس مفتاح التطبيق المثبّت. سيتم فتح صفحة الإصدار على GitHub للتثبيت اليدوي.</string>
+
+    <!-- إشعار التشغيل في الخلفية -->
+    <string name="notification_channel_playback">التشغيل</string>
+    <string name="notification_channel_playback_desc">يظهر أثناء تشغيل الصوت في الخلفية</string>
+    <string name="notification_playback_title">مسلم توب قيد التشغيل</string>
+    <string name="notification_playback_text">تشغيل الصوت مستمر</string>
+    <string name="notification_action_stop">إيقاف</string>
 </resources>

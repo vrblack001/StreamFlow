@@ -2,7 +2,9 @@ package dev.streamflow.android.ui.screens
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Rational
 import android.widget.Toast
@@ -25,10 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
@@ -39,6 +44,7 @@ import dev.streamflow.android.ui.components.*
 import dev.streamflow.android.ui.navigation.Screen
 import dev.streamflow.android.ui.theme.IslamicEmeraldAccessible
 import dev.streamflow.android.ui.viewmodel.PlayerViewModel
+import dev.streamflow.android.utils.DownloadStatus
 import dev.streamflow.android.utils.UrlSecurityValidator
 import dev.streamflow.android.utils.formatCount
 
@@ -51,14 +57,44 @@ fun PlayerScreen(
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val uiState by viewModel.uiState.collectAsState()
+    val downloadStatuses by viewModel.downloadStatus.collectAsState()
+    val safeVideoId = UrlSecurityValidator.sanitizeVideoId(videoId) ?: videoId
+    val currentDownload = downloadStatuses[safeVideoId]
+
     var isFullscreen by remember { mutableStateOf(false) }
     var showDescription by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var wasDownloading by remember(safeVideoId) { mutableStateOf(false) }
 
     LaunchedEffect(videoId) {
         viewModel.loadVideo(videoId)
+    }
+
+    // Pause when leaving the app unless background playback or PiP is active.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) viewModel.onAppBackgrounded()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(currentDownload?.status) {
+        when (currentDownload?.status) {
+            DownloadStatus.DOWNLOADING -> wasDownloading = true
+            DownloadStatus.COMPLETED -> if (wasDownloading) {
+                wasDownloading = false
+                Toast.makeText(context, context.getString(R.string.download_complete_notice), Toast.LENGTH_SHORT).show()
+            }
+            DownloadStatus.FAILED -> if (wasDownloading) {
+                wasDownloading = false
+                Toast.makeText(context, context.getString(R.string.download_failed_notice), Toast.LENGTH_SHORT).show()
+            }
+            else -> Unit
+        }
     }
 
     LaunchedEffect(uiState.statusNotice) {
@@ -76,9 +112,11 @@ fun PlayerScreen(
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 
+    val immersive = isFullscreen || uiState.isInPipMode
+
     Scaffold(
         topBar = {
-            if (!isFullscreen) {
+            if (!immersive) {
                 TopAppBar(
                     navigationIcon = {
                         IconButton(onClick = { navController.popBackStack() }) {
@@ -105,36 +143,28 @@ fun PlayerScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(if (isFullscreen) PaddingValues(0.dp) else paddingValues)
+                .padding(if (immersive) PaddingValues(0.dp) else paddingValues)
         ) {
             StreamFlowPlayer(
                 player = viewModel.player,
-                isFullscreen = isFullscreen,
+                isFullscreen = immersive,
                 gesturesEnabled = uiState.gesturesEnabled,
                 dubbingState = uiState.dubbingState,
                 hasSubtitles = uiState.subtitles.isNotEmpty(),
                 onFullscreenToggle = { isFullscreen = !isFullscreen },
-                onPip = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        activity?.enterPictureInPictureMode(
-                            PictureInPictureParams.Builder()
-                                .setAspectRatio(Rational(16, 9))
-                                .build()
-                        )
-                    }
-                },
+                onPip = { enterPip(context, activity, uiState.pipEnabled) },
                 onQualityClick = { viewModel.showQualityDialog(true) },
                 onSubtitlesClick = { viewModel.showSubtitleDialog(true) },
                 onDubbingClick = { viewModel.showDubbingDialog(true) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
-                        if (isFullscreen) Modifier.fillMaxSize()
+                        if (immersive) Modifier.fillMaxSize()
                         else Modifier.aspectRatio(16f / 9f)
                     )
             )
 
-            if (!isFullscreen) {
+            if (!immersive) {
                 when {
                     uiState.isLoading -> LoadingIndicator()
                     uiState.error != null -> ErrorView(
@@ -151,6 +181,15 @@ fun PlayerScreen(
                                             category = uiState.currentSponsorCategory,
                                             onSkip = { viewModel.skipCurrentSegment() }
                                         )
+                                    }
+
+                                    if (uiState.isLocalPlayback) {
+                                        Text(
+                                            text = stringResource(R.string.playing_offline),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Spacer(Modifier.height(4.dp))
                                     }
 
                                     Text(
@@ -172,10 +211,12 @@ fun PlayerScreen(
                                     VideoActionsRow(
                                         likes = stream.likes,
                                         dislikes = uiState.dislikes ?: stream.dislikes,
+                                        downloadStatus = currentDownload,
                                         onDubbing = { viewModel.showDubbingDialog(true) },
+                                        onDownload = { viewModel.showDownloadDialog(true) },
                                         onShare = { viewModel.shareVideo(context, videoId) },
                                         onSave = { viewModel.showPlaylistDialog(true) },
-                                        onReport = { viewModel.showReportDialog(true) }
+                                        onBlockChannel = { viewModel.showReportDialog(true) }
                                     )
 
                                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
@@ -281,6 +322,32 @@ fun PlayerScreen(
                                         }
                                     } else {
                                         items(uiState.comments) { comment -> CommentItem(comment = comment) }
+                                        if (uiState.commentsNextPage != null) {
+                                            item {
+                                                Box(
+                                                    Modifier.fillMaxWidth().padding(16.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (uiState.isLoadingMoreComments) {
+                                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                                            CircularProgressIndicator(
+                                                                modifier = Modifier.size(20.dp),
+                                                                strokeWidth = 2.dp
+                                                            )
+                                                            Spacer(Modifier.width(8.dp))
+                                                            Text(
+                                                                stringResource(R.string.comments_loading_more),
+                                                                style = MaterialTheme.typography.bodySmall
+                                                            )
+                                                        }
+                                                    } else {
+                                                        OutlinedButton(onClick = { viewModel.loadMoreComments() }) {
+                                                            Text(stringResource(R.string.comments_load_more))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 2 -> {
@@ -366,6 +433,80 @@ fun PlayerScreen(
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.showSubtitleDialog(false) }) { Text(stringResource(R.string.close)) }
+            }
+        )
+    }
+
+    // Download Dialog
+    if (uiState.showDownloadDialog) {
+        val stream = uiState.stream
+        val muxedQualities = stream?.videoStreams
+            .orEmpty()
+            .filter { !it.videoOnly && UrlSecurityValidator.isSafeHttpsSyntax(it.url) }
+            .map { it.quality }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val hasAudio = stream?.audioStreams
+            .orEmpty()
+            .any { UrlSecurityValidator.isSafeHttpsSyntax(it.url) }
+
+        AlertDialog(
+            onDismissRequest = { viewModel.showDownloadDialog(false) },
+            title = { Text(stringResource(R.string.download_dialog_title)) },
+            text = {
+                Column {
+                    if (stream == null) {
+                        Text(stringResource(R.string.error_load_content_generic))
+                    } else {
+                        Text(
+                            stringResource(R.string.download_dialog_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        LazyColumn {
+                            items(muxedQualities) { quality ->
+                                ListItem(
+                                    headlineContent = { Text(quality) },
+                                    leadingContent = { Icon(Icons.Default.VideoFile, contentDescription = null) },
+                                    modifier = Modifier.clickable { viewModel.startDownload(quality) }
+                                )
+                            }
+                            if (hasAudio) {
+                                item {
+                                    ListItem(
+                                        headlineContent = { Text(stringResource(R.string.audio_only)) },
+                                        leadingContent = { Icon(Icons.Default.AudioFile, contentDescription = null) },
+                                        modifier = Modifier.clickable {
+                                            viewModel.startDownload(PlayerViewModel.DOWNLOAD_AUDIO)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        if (muxedQualities.isEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                stringResource(
+                                    if (hasAudio) R.string.download_no_muxed_stream else R.string.download_no_stream
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (currentDownload?.status == DownloadStatus.FAILED) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                currentDownload.error ?: stringResource(R.string.download_failed_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.showDownloadDialog(false) }) { Text(stringResource(R.string.close)) }
             }
         )
     }
@@ -458,7 +599,7 @@ fun PlayerScreen(
         )
     }
 
-    // Report / Hide Channel Moderation Dialog
+    // Block Channel / Moderation Dialog
     if (uiState.showReportDialog) {
         AlertDialog(
             onDismissRequest = { viewModel.showReportDialog(false) },
@@ -473,14 +614,6 @@ fun PlayerScreen(
                         Icon(Icons.Default.Block, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.hide_channel))
-                    }
-                    Button(
-                        onClick = { viewModel.submitContentReport("inappropriate") },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Flag, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.report_content))
                     }
                 }
             },
@@ -540,5 +673,28 @@ fun PlayerScreen(
                 TextButton(onClick = { viewModel.showPlaylistDialog(false) }) { Text(stringResource(R.string.close)) }
             }
         )
+    }
+}
+
+private fun enterPip(context: Context, activity: Activity?, pipEnabled: Boolean) {
+    if (!pipEnabled) {
+        Toast.makeText(context, context.getString(R.string.pip_disabled), Toast.LENGTH_SHORT).show()
+        return
+    }
+    val canPip = activity != null &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    if (!canPip) {
+        Toast.makeText(context, context.getString(R.string.pip_unavailable), Toast.LENGTH_SHORT).show()
+        return
+    }
+    runCatching {
+        activity!!.enterPictureInPictureMode(
+            PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .build()
+        )
+    }.onFailure {
+        Toast.makeText(context, context.getString(R.string.pip_unavailable), Toast.LENGTH_SHORT).show()
     }
 }

@@ -21,9 +21,41 @@ import androidx.navigation.NavController
 import dev.streamflow.android.BuildConfig
 import dev.streamflow.android.R
 import dev.streamflow.android.ui.components.IslamicGeometricHeaderAccent
+import dev.streamflow.android.ui.navigation.Screen
 import dev.streamflow.android.ui.viewmodel.SettingsViewModel
 import dev.streamflow.android.utils.UpdateStatus
 import dev.streamflow.android.utils.UrlSecurityValidator
+
+private val DUBBING_LANGUAGES = listOf(
+    "ar" to "العربية",
+    "en" to "English",
+    "fr" to "Français",
+    "id" to "Bahasa Indonesia",
+    "tr" to "Türkçe",
+    "ur" to "اردو"
+)
+
+private val QUALITY_OPTIONS = listOf(
+    "auto" to R.string.quality_auto,
+    "1080p" to R.string.quality_1080p,
+    "720p" to R.string.quality_720p,
+    "480p" to R.string.quality_480p,
+    "360p" to R.string.quality_360p,
+    "240p" to R.string.quality_240p
+)
+
+private val SPEED_OPTIONS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+
+private val REGION_OPTIONS = listOf(
+    "SA" to R.string.region_sa,
+    "EG" to R.string.region_eg,
+    "AE" to R.string.region_ae,
+    "KW" to R.string.region_kw,
+    "QA" to R.string.region_qa,
+    "MA" to R.string.region_ma,
+    "US" to R.string.region_us,
+    "GB" to R.string.region_gb
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,11 +66,13 @@ fun SettingsScreen(
     val prefs by viewModel.prefs.collectAsState()
     val urlError by viewModel.urlValidationError.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+    val blockedChannels by viewModel.blockedChannels.collectAsState()
     val context = LocalContext.current
 
     var pipedUrl by remember(prefs.pipedUrl) { mutableStateOf(prefs.pipedUrl) }
     var dubbingUrl by remember(prefs.dubbingServerUrl) { mutableStateOf(prefs.dubbingServerUrl) }
     var blockedKeywords by remember(prefs.blockedKeywords) { mutableStateOf(prefs.blockedKeywords) }
+    var showBlockedChannelsDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -90,7 +124,6 @@ fun SettingsScreen(
 
                         listOf(
                             Triple("direct", R.string.source_direct, R.string.source_direct_desc),
-                            Triple("auto", R.string.source_auto, R.string.source_auto_desc),
                             Triple("piped", R.string.source_piped, R.string.source_piped_desc)
                         ).forEach { (mode, titleRes, descRes) ->
                             Row(
@@ -160,16 +193,6 @@ fun SettingsScreen(
                     }
                 }
             }
-            item {
-                SwitchPreference(
-                    title = stringResource(R.string.settings_disable_proxy),
-                    subtitle = stringResource(R.string.settings_disable_proxy_desc),
-                    checked = prefs.disableProxy,
-                    onCheckedChange = { viewModel.setDisableProxy(it) }
-                )
-            }
-            item { HorizontalDivider() }
-
             // ── 3. Dubbing & Translation Server ──────────────────────────
             item { SectionHeader(stringResource(R.string.settings_dubbing)) }
             item {
@@ -184,11 +207,11 @@ fun SettingsScreen(
             }
             item {
                 Text(stringResource(R.string.settings_dubbing_lang), style = MaterialTheme.typography.labelMedium)
-                Row(
+                LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(top = 4.dp)
                 ) {
-                    listOf("ar" to "العربية", "en" to "English", "fr" to "Français").forEach { (code, label) ->
+                    items(DUBBING_LANGUAGES) { (code, label) ->
                         FilterChip(
                             selected = prefs.dubbingTargetLang == code,
                             onClick = { viewModel.setDubbingTargetLang(code) },
@@ -218,6 +241,30 @@ fun SettingsScreen(
                 )
             }
             item {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_block_women),
+                    subtitle = stringResource(R.string.settings_block_women_desc),
+                    checked = prefs.blockWomenContent,
+                    onCheckedChange = { viewModel.setBlockWomenContent(it) }
+                )
+            }
+            item {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_block_music),
+                    subtitle = stringResource(R.string.settings_block_music_desc),
+                    checked = prefs.blockMusicContent,
+                    onCheckedChange = { viewModel.setBlockMusicContent(it) }
+                )
+            }
+            item {
+                Text(
+                    text = stringResource(R.string.moderation_metadata_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+            item {
                 OutlinedTextField(
                     value = blockedKeywords,
                     onValueChange = { blockedKeywords = it },
@@ -227,10 +274,60 @@ fun SettingsScreen(
                     maxLines = 2
                 )
             }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.blocked_channels_title)) },
+                    supportingContent = {
+                        Text(
+                            if (blockedChannels.isEmpty()) stringResource(R.string.no_blocked_channels)
+                            else stringResource(R.string.blocked_channels_desc),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
+                    leadingContent = {
+                        Icon(Icons.Default.Block, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    },
+                    trailingContent = {
+                        Icon(Icons.Default.ChevronRight, contentDescription = null)
+                    },
+                    modifier = Modifier.clickable { showBlockedChannelsDialog = true }
+                )
+            }
             item { HorizontalDivider() }
 
             // ── 5. Playback & Gestures ───────────────────────────────────
             item { SectionHeader(stringResource(R.string.settings_playback)) }
+            item {
+                Text(stringResource(R.string.settings_quality), style = MaterialTheme.typography.labelMedium)
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    items(QUALITY_OPTIONS) { (value, labelRes) ->
+                        FilterChip(
+                            selected = prefs.defaultQuality == value,
+                            onClick = { viewModel.setDefaultQuality(value) },
+                            label = { Text(stringResource(labelRes)) }
+                        )
+                    }
+                }
+            }
+            item {
+                Text(stringResource(R.string.settings_playback_speed), style = MaterialTheme.typography.labelMedium)
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    items(SPEED_OPTIONS) { speed ->
+                        val label = speed.toString().removeSuffix(".0")
+                        FilterChip(
+                            selected = prefs.playbackSpeed == speed,
+                            onClick = { viewModel.setPlaybackSpeed(speed) },
+                            label = { Text(stringResource(R.string.speed_value, label)) }
+                        )
+                    }
+                }
+            }
             item {
                 SwitchPreference(
                     title = stringResource(R.string.settings_gestures),
@@ -273,6 +370,14 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_sponsorblock_desc),
                     checked = prefs.sponsorBlock,
                     onCheckedChange = { viewModel.setSponsorBlock(it) }
+                )
+            }
+            item {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_sponsor_autoskip),
+                    subtitle = stringResource(R.string.settings_sponsor_autoskip_desc),
+                    checked = prefs.sponsorAutoSkip,
+                    onCheckedChange = { viewModel.setSponsorAutoSkip(it) }
                 )
             }
             item {
@@ -334,6 +439,21 @@ fun SettingsScreen(
                 }
             }
             item {
+                Text(stringResource(R.string.settings_region), style = MaterialTheme.typography.labelMedium)
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    items(REGION_OPTIONS) { (code, labelRes) ->
+                        FilterChip(
+                            selected = prefs.trendingRegion.equals(code, ignoreCase = true),
+                            onClick = { viewModel.setTrendingRegion(code) },
+                            label = { Text(stringResource(labelRes)) }
+                        )
+                    }
+                }
+            }
+            item {
                 SwitchPreference(
                     title = stringResource(R.string.settings_dynamic_color),
                     subtitle = stringResource(R.string.settings_dynamic_color_desc),
@@ -345,6 +465,20 @@ fun SettingsScreen(
 
             // ── 8. Storage & Sources Transparency ────────────────────────
             item { SectionHeader(stringResource(R.string.settings_storage)) }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_account)) },
+                    supportingContent = {
+                        Text(
+                            prefs.username?.let { stringResource(R.string.login_logged_in_as, it) }
+                                ?: stringResource(R.string.settings_account_signed_out)
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Default.AccountCircle, contentDescription = null) },
+                    trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
+                    modifier = Modifier.clickable { navController.navigate(Screen.Login.route) }
+                )
+            }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
@@ -469,6 +603,70 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showBlockedChannelsDialog) {
+        AlertDialog(
+            onDismissRequest = { showBlockedChannelsDialog = false },
+            title = { Text(stringResource(R.string.blocked_channels_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.blocked_channels_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (blockedChannels.isEmpty()) {
+                        Text(
+                            stringResource(R.string.no_blocked_channels),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                            items(blockedChannels, key = { it.channelId }) { channel ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            channel.channelName.ifBlank { channel.channelId },
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            channel.channelId,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    TextButton(onClick = {
+                                        viewModel.unblockChannel(channel.channelId)
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.unblocked_notice),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }) {
+                                        Text(stringResource(R.string.unblock))
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBlockedChannelsDialog = false }) {
+                    Text(stringResource(R.string.close))
+                }
+            }
+        )
     }
 }
 

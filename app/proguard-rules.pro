@@ -8,8 +8,9 @@
     @dagger.hilt.android.lifecycle.HiltViewModel <init>(...);
 }
 
-# Keep Retrofit interfaces and Gson models
+# Keep Retrofit interfaces, DTOs and Gson models
 -keep interface dev.streamflow.android.data.api.** { *; }
+-keep class dev.streamflow.android.data.api.** { *; }
 -keep class dev.streamflow.android.data.model.** { *; }
 -keepclassmembers class dev.streamflow.android.data.model.** { *; }
 

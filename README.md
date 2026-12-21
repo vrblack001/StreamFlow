@@ -1,166 +1,159 @@
-# StreamFlow 🎬
+# MuslimTube (StreamFlow) 🎬
 
-<p align="center">
-  <img src="docs/banner.png" alt="StreamFlow Banner" width="600"/>
-</p>
+تطبيق يوتيوب إسلامي خفيف لأندرويد مبني بـ Kotlin و Jetpack Compose، يحترم الخصوصية ويعمل بواجهة عربية وإنجليزية مع دعم كامل للاتجاه من اليمين إلى اليسار (RTL).
+A privacy-first Islamic YouTube client for Android built with Kotlin and Jetpack Compose, with full Arabic/English UI and RTL support.
 
-<p align="center">
-  <a href="https://github.com/YOUR_USERNAME/StreamFlow/releases"><img src="https://img.shields.io/github/v/release/YOUR_USERNAME/StreamFlow?style=flat-square" /></a>
-  <img src="https://img.shields.io/badge/Android-10%2B-green?style=flat-square" />
-  <img src="https://img.shields.io/badge/Kotlin-2.0-blue?style=flat-square" />
-  <img src="https://img.shields.io/badge/License-GPL--3.0-orange?style=flat-square" />
-  <img src="https://img.shields.io/badge/Arabic-✓-brightgreen?style=flat-square" />
-</p>
-
-> **StreamFlow** is a privacy-first, feature-rich YouTube client for Android that merges the best of [LibreTube](https://github.com/libre-tube/LibreTube) and [Flow](https://github.com/Flow-Tube/Flow) — with all their known bugs fixed and full Arabic (RTL) support.
+> **Package:** `dev.streamflow.android` · **Min Android:** 10 (API 29) · **Target/Compile SDK:** 35
 
 ---
 
-## ✨ Features
+## ✨ الميزات | Features
 
-| Feature | Status |
+| الميزة | Feature | الحالة |
+|---|---|---|
+| تشغيل الفيديو عبر Piped مع التبديل التلقائي بين الخوادم | Video streaming via Piped API with automatic failover | ✅ |
+| تشغيل في الخلفية عبر خدمة أمامية (`mediaPlayback`) | Background playback via foreground service | ✅ |
+| صورة داخل صورة (PiP) يدوية وتلقائية عند مغادرة التطبيق | Manual and automatic Picture-in-Picture | ✅ |
+| تخطي مقاطع الرعاية تلقائياً أو يدوياً (SponsorBlock) | SponsorBlock auto/manual skipping | ✅ |
+| إخفاء الإعجابات و DeArrow (عناوين وصور مجتمعية) | Return YouTube Dislike + DeArrow | ✅ |
+| تنزيل حقيقي داخل مساحة التطبيق الخاصة مع شريط تقدم وإدارة | Real app-private downloads with progress and deletion | ✅ |
+| قوائم تشغيل محلية (إنشاء/إضافة/حذف) | Local playlists | ✅ |
+| سجل مشاهدة واشتراكات محلية | Watch history and local subscriptions | ✅ |
+| موجز اشتراكات مجمّع من القنوات المشترك بها | Aggregated subscriptions feed | ✅ |
+| تسجيل دخول حقيقي لحساب Piped (موجز واشتراكات) | Real Piped account login (feed + subscriptions) | ✅ |
+| بحث مع اقتراحات وفلاتر وحفظ سجل البحث | Search with suggestions, filters and history | ✅ |
+| تعليقات، فصول، ترجمات، جودة، سرعة | Comments, chapters, subtitles, quality, speed | ✅ |
+| دبلجة صوتية عبر خادم دبلجة HTTPS يضبطه المستخدم | Dubbing via user-configured HTTPS backend | ✅ |
+| حجب مقاطع النساء والموسيقى اختيارياً | Optional blocking of women/music content | ✅ (metadata-based) |
+| سمة إسلامية زمردية/ذهبية + Material You | Islamic emerald/gold theme + Material You | ✅ |
+| مشاركة الروابط وفتح روابط يوتيوب من تطبيقات أخرى | Share/deep-link handling | ✅ |
+| تحديث داخلي يتحقق من اسم الحزمة وبصمة التوقيع | In-app updater with package/signature verification | ✅ |
+| اختبارات وحدة + CI لبناء نسخة موقّعة | Unit tests + signed release CI | ✅ |
+
+---
+
+## 🛡️ تصفية المحتوى | Content Moderation
+
+عند تفعيل **حجب محتوى النساء** و/أو **حجب المحتوى الموسيقي** من الإعدادات، يتم استبعاد العناصر المطابقة من:
+- نتائج البحث واقتراحاته
+- الصفحة الرئيسية وموجز الاتجاهات
+- صفحات القنوات والمقاطع ذات الصلة والموجزات وقوائم التشغيل
+- البحث المباشر عن فيديو محجوب
+
+**ملاحظة مهمة:** التصفية تعمل محلياً على النصوص فقط (العنوان، الوصف، اسم القناة) مع تطبيع الحروف العربية والتشكيل وحدود الكلمات. لا يمكنها فحص إطارات الفيديو أو الصور المصغرة، لذلك قد تمر بعض المقاطع وقد تُحجب عناوين مشروعة متطرفة. عند حجب قناة يدوياً من شاشة المشغل تُخفى مقاطعها أيضاً.
+
+When enabled, blocking uses on-device Arabic/English keyword heuristics on metadata only (title, description, channel name). It cannot inspect video frames or thumbnails. Toggle both filters in **Settings → Content Moderation**.
+
+---
+
+## 🔐 التحديثات والتوقيع | Updates & Signing
+
+- يتحقق مثبّت التحديث من أن الحزمة الموقّعة تحمل نفس **اسم الحزمة** ونفس **بصمة شهادة SHA-256** للتطبيق المثبّت. عند اختلاف التوقيع يرفض التطبيق التثبيت ويفتح صفحة الإصدار للمستخدم لتثبيت النسخة يدوياً.
+- إصدارات CI تُبنى وتُوقّع فقط عند توفير أسرار المستودع التالية (keystore دائم وليس debug):
+
+| Secret | Description |
 |---|---|
-| 🔒 Privacy — no Google account required | ✅ |
-| 📺 Video streaming via Piped API | ✅ |
-| 🎵 Background playback | ✅ |
-| 📱 Picture-in-Picture (PiP) | ✅ |
-| ⏭ SponsorBlock (auto-skip sponsors/intros/outros) | ✅ |
-| 👎 Return YouTube Dislike counter | ✅ |
-| 🏷 DeArrow (community titles & thumbnails) | ✅ |
-| 📥 Video downloads | ✅ |
-| 📋 Local playlists | ✅ |
-| 🔔 Subscriptions (local + Piped account) | ✅ |
-| 🗂 Watch history | ✅ |
-| 🔍 Search with autocomplete & filters | ✅ |
-| 💬 Comments | ✅ |
-| 📑 Video chapters | ✅ |
-| 🌙 Material You dynamic theming | ✅ |
-| 🌍 Arabic / English (RTL support) | ✅ |
-| 📲 Share YouTube links into app | ✅ |
-| 🔁 Multi-instance Piped support | ✅ |
+| `KEYSTORE_BASE64` | Base64-encoded release keystore (JKS/PKCS12) |
+| `KEYSTORE_PASSWORD` | Keystore store password |
+| `KEY_ALIAS` | Key alias inside the keystore |
+| `KEY_PASSWORD` | Key password |
+
+- بدون هذه الأسرار يتم بناء APK للتطوير (debug) فقط ولا يُنشأ إصدار.
+- لتفعيل التحديث الداخلي يجب أن تُوقّع الإصدارات الجديدة بنفس keystore المستخدم في النسخة المثبّتة.
 
 ---
 
-## 🏗 Architecture
+## 🏗️ البنية | Architecture
 
 ```
-StreamFlow/
+app/src/main/java/dev/streamflow/android/
 ├── data/
-│   ├── api/          Retrofit services (Piped, SponsorBlock, RYD, DeArrow)
-│   ├── model/        Kotlin data classes
-│   ├── local/        Room DB (history, subscriptions, playlists, downloads)
-│   ├── network/      OkHttp DownloaderImpl for NewPipeExtractor
-│   └── repository/   Single source of truth — VideoRepository
-├── domain/           Use-cases (future)
-├── di/               Hilt dependency injection modules
-├── service/          PlayerService (Media3), DownloadService, BootReceiver
+│   ├── api/          Retrofit: Piped, SponsorBlock, RYD, DeArrow, GitHub Releases, Dubbing
+│   ├── local/        Room DB v2 + migrations (history, subscriptions, playlists, downloads, blocked channels)
+│   ├── model/        Data classes
+│   ├── network/      OkHttp DownloaderImpl + DirectYouTubeExtractor fallback
+│   └── repository/   VideoRepository, DubbingRepository (moderation filtering, failover)
+├── di/               Hilt modules
+├── service/          PlayerService (foreground media playback), BootReceiver
 ├── ui/
-│   ├── screens/      Jetpack Compose screens
-│   ├── components/   Reusable UI components
+│   ├── MainActivity  Theme, locale/RTL, share intents, PiP
+│   ├── navigation/   Compose NavGraph
+│   ├── screens/      Home, Search, Trending, Subscriptions, Library, Player, Settings, ...
+│   ├── components/   Cards, player controls, Islamic pattern
 │   ├── viewmodel/    MVVM ViewModels
-│   ├── navigation/   Type-safe NavGraph
-│   └── theme/        Material 3 theme + Arabic typography
-└── utils/            Extensions, PreferencesManager
+│   └── theme/        Material 3 Islamic theme
+└── utils/            ContentModeration, DownloadManager, AppUpdateManager, PlaybackSession,
+                      PreferencesManager, SecureTokenStore, UrlSecurityValidator, DynamicHostManager
 ```
 
-**Tech stack:** Kotlin 2.0 · Jetpack Compose · Material 3 · Media3/ExoPlayer · Hilt · Retrofit · Room · DataStore · Coil · NewPipeExtractor
+**Tech stack:** Kotlin 2.0 · Jetpack Compose · Material 3 · Media3/ExoPlayer · Hilt · Retrofit · Room · DataStore · EncryptedSharedPreferences · Coil · NewPipeExtractor · WorkManager
 
 ---
 
-## 🐛 Known Issues Fixed (from LibreTube & Flow)
+## 🚀 البناء والاختبار | Build & Test
 
-### From LibreTube
-| Issue | Fix Applied |
-|---|---|
-| `ForegroundServiceStartNotAllowedException` on Android 14+ | Declared `foregroundServiceType="mediaPlayback"` in Manifest |
-| `Session ID must be unique` MediaSession crash | MediaSession created once in `onCreate()`, never recreated during autoplay |
-| App freeze when Piped instance is down | User-switchable instance URL in Settings + friendly error messages |
-| Crashes on HTTP 403/429 (rate-limit) | `DownloaderImpl` throws `ReCaptchaException`; UI shows actionable error |
-| Stream URL expiry causing playback failure | `PlayerViewModel` catches `PlaybackException`, re-fetches stream from last position |
-| No battery optimization exemption guidance | Documented in TROUBLESHOOTING.md |
-
-### From Flow
-| Issue | Fix Applied |
-|---|---|
-| AI-generated code crashes without error handling | Every repository call uses `runCatching` → sealed Result |
-| OkHttpClient socket exhaustion | Singleton `OkHttpClient` via Hilt `@Singleton` |
-| `NetworkOnMainThreadException` | All extraction on `Dispatchers.IO` |
-| Compose + AndroidView player conflicts | `AndroidView` wraps native `PlayerView`; controls in separate Compose layer |
-| ProGuard stripping NewPipeExtractor | Explicit `-keep` rules in `proguard-rules.pro` |
-
-### Common AI-generated project failures
-| Problem | Solution |
-|---|---|
-| Hardcoded URLs break on instance changes | All URLs in DataStore, editable from Settings |
-| Duplicate class build failures (NewPipe deps) | `packaging { resources { excludes += ... } }` in app/build.gradle.kts |
-| Java 8+ API unavailable on Android 10 | `coreLibraryDesugaringEnabled = true` |
-| ABI mismatch (arm64 only) | All 4 ABIs listed in `ndk { abiFilters }` + ABI splits |
-| Blocking I/O on main thread | Coroutine `Dispatchers.IO` enforced in all repository methods |
-
----
-
-## 🚀 Building
-
-### Requirements
-- Android Studio Hedgehog (2023.1.1) or newer
-- JDK 17
-- Android SDK 35
+**المتطلبات:** JDK 17، Android SDK Platform 35، Build-Tools 35.0.0.
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/StreamFlow.git
-cd StreamFlow
+# اختبارات الوحدة (تصفية المحتوى والتحقق من الروابط)
+./gradlew testDebugUnitTest
+
+# نسخة تطوير
 ./gradlew assembleDebug
-```
 
-The APK will be at `app/build/outputs/apk/debug/app-debug.apk`.
-
-### Release build
-```bash
+# نسخة الإصدار (تتطلب keystore للإصدار الموقّع؛ عبر keystore.properties أو متغيرات البيئة)
 ./gradlew assembleRelease
 ```
 
+يقرأ `app/build.gradle.kts` إعدادات التوقيع من متغيرات البيئة `KEYSTORE_PATH` و`KEYSTORE_PASSWORD` و`KEY_ALIAS` و`KEY_PASSWORD` أو من ملف `keystore.properties` غير المرفوع للمستودع:
+
+```properties
+storeFile=/absolute/path/to/release.keystore
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+ينتج التطبيق APK عالمياً واحداً (لا توجد مكتبات أصلية تتطلب تقسيم ABI).
+
 ---
 
-## ⚙️ Configuration
+## ⚙️ الإعدادات المهمة | Configuration
 
-### Switching Piped Instance
-If the default instance (`pipedapi.kavin.rocks`) is down or slow:
-1. Open **Settings → Network → Piped Instance URL**
-2. Enter a healthy instance from [piped-instances.kavin.rocks](https://piped-instances.kavin.rocks/)
-3. Tap **Save**
+- **خوادم Piped:** الافتراضي `https://pipedapi.ducks.party/` مع بديل `https://api.piped.private.coffee/` وتبديل تلقائي عند فشل الخادم. يمكن تغيير الخادم من الإعدادات (HTTPS فقط، مع حظر عناوين الشبكة المحلية).
+- **الحساب:** تسجيل الدخول من الإعدادات → الحساب (Piped) عبر اسم المستخدم وكلمة المرور، ويُخزَّن الرمز في تخزين مشفّر.
+- **الدبلجة:** تتطلب خادم دبلجة HTTPS خاصاً يضبطه المستخدم في الإعدادات.
+- **التشغيل في الخلفية:** فعّل خيار التشغيل في الخلفية من الإعدادات، ويمكن منح إذن الإشعارات لتظهر أزرار التحكم.
+- **الصورة داخل صورة:** فعّلها من الإعدادات؛ تُفتح تلقائياً عند الخروج من التطبيق أثناء التشغيل.
 
-### Troubleshooting Playback
+### Troubleshooting
+
 | Symptom | Fix |
 |---|---|
-| "YouTube is rate-limiting" | Switch Piped instance |
-| Endless loading | Toggle **Disable Piped Proxy** in Settings |
-| Background play stops | Go to Android Settings → Apps → StreamFlow → Battery → **Unrestricted** |
-| PiP not working | Grant "Display over other apps" permission |
+| فشل التحميل أو التشغيل | جرّب خادم Piped آخر من الإعدادات أو أعد المحاولة |
+| توقف التشغيل في الخلفية | اسمح للتطبيق بالعمل دون قيود البطارية + فعّل "التشغيل في الخلفية" |
+| عدم فتح PiP تلقائياً | تحقق من تفعيل "صورة داخل صورة" ومن دعم الجهاز للميزة |
+| رفض تثبيت تحديث | التحديث موقّع بمفتاح مختلف؛ افتح صفحة الإصدار وثبّت يدوياً أو استخدم keystore الأصلي |
+| عدم ظهور نتائج بعد البحث | قد تكون التصفية مفعّلة؛ راجع إعدادات تصفية المحتوى |
 
 ---
 
-## 🌍 Localization
+## 🌍 اللغات | Localization
 
-Currently supported languages:
-- 🇸🇦 Arabic (`ar`) — full RTL support
-- 🇬🇧 English (`en`) — default
-
-To add a new language, copy `res/values/strings.xml` to `res/values-XX/strings.xml` and translate.
-
----
-
-## 📄 License
-
-StreamFlow is released under the **GNU General Public License v3.0**.  
-See [LICENSE](LICENSE) for details.
+- 🇸🇦 العربية (`values-ar`) — دعم RTL كامل
+- 🇬🇧 English (`values`) — default
 
 ---
 
 ## 🙏 Credits
 
-- [LibreTube](https://github.com/libre-tube/LibreTube) — Piped-based architecture inspiration
-- [Flow](https://github.com/Flow-Tube/Flow) — Feature set and UX patterns
-- [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) — Stream extraction
-- [SponsorBlock](https://sponsor.ajay.app/) — Segment skipping
-- [Return YouTube Dislike](https://returnyoutubedislike.com/) — Dislike counts
-- [DeArrow](https://dearrow.ajay.app/) — Community titles/thumbnails
+- Inspired by [LibreTube](https://github.com/libre-tube/LibreTube) and [Flow](https://github.com/Flow-Tube/Flow)
+- [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) — direct stream extraction fallback
+- [SponsorBlock](https://sponsor.ajay.app/) — segment skipping
+- [Return YouTube Dislike](https://returnyoutubedislike.com/) — dislike counts
+- [DeArrow](https://dearrow.ajay.app/) — community titles/thumbnails
+- [Piped](https://github.com/TeamPiped/Piped) — privacy-friendly API
+
+## 📄 License
+
+GNU General Public License v3.0 (as inherited from the original StreamFlow project).

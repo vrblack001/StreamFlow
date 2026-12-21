@@ -1,16 +1,22 @@
-name: Build & Release StreamFlow APK
+name: Build, Test & Release MuslimTube (StreamFlow)
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
-    name: Build Android APK
+    name: Test & Build Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -24,40 +30,133 @@ jobs:
           java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v4
 
-      - name: Setup Android SDK
+      - name: Ensure Android SDK 35 components
         run: |
-          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
-          yes | sdkmanager --licenses || true
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses >/dev/null 2>&1 || true
+            sdkmanager "platforms;android-35" "build-tools;35.0.0" >/dev/null 2>&1 || true
+          fi
 
-      - name: Build Debug APK
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Read app version
+        id: version
         run: |
-          gradle wrapper --gradle-version 8.9
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
+          VERSION_CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts | head -n1)
+          if [ -z "$VERSION_NAME" ] || [ -z "$VERSION_CODE" ]; then
+            echo "::error::Could not read versionName/versionCode from app/build.gradle.kts"
+            exit 1
+          fi
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
-      - name: Upload APK Artifact
+      # Releases MUST be signed with the same persistent keystore as the installed
+      # app, otherwise the in-app updater (correctly) refuses to install them.
+      # Configure repository secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD,
+      # KEY_ALIAS and KEY_PASSWORD. Without them only a debug build is produced.
+      - name: Decode release keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::KEYSTORE_BASE64 secret is not configured — skipping signed release build. Configure the signing secrets to publish updates."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed release APK
+        if: steps.keystore.outputs.available == 'true'
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Verify APK is signed
+        if: steps.keystore.outputs.available == 'true'
+        run: |
+          APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n1)
+          if [ -z "$APK" ]; then
+            echo "::error::No release APK was produced"
+            exit 1
+          fi
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+
+      - name: Upload release APK artifact
+        if: steps.keystore.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: StreamFlow-v1.0-Debug-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: MuslimTube-v${{ steps.version.outputs.name }}-release
+          path: app/build/outputs/apk/release/*.apk
           retention-days: 30
 
-      - name: Create Release and Upload APK
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v2.2.0
-          name: "MuslimTube (StreamFlow) v2.2.0 — In-App Self-Updater"
-          overwrite_files: true
-          body: |
-            ## MuslimTube / StreamFlow v2.2.0 🔄🔒
-            إضافة ميزة التحديث التلقائي من داخل التطبيق، مع التحقق من التوقيع والحجم ومطابقة معمارية الهاتف تلقائياً.
+      - name: Build debug APK (no signing secrets configured)
+        if: steps.keystore.outputs.available != 'true'
+        run: ./gradlew assembleDebug --stacktrace
 
-            ### المميزات:
-            - فحص التحديثات تلقائياً عند فتح التطبيق + زر فحص يدوي من الإعدادات.
-            - تحميل النسخة المناسبة لهاتفك تلقائياً وتثبيتها مباشرة دون فتح المتصفح.
-            - شامل كافة تحسينات الأمان (Keystore, TLS 1.2+, Anti-SSRF) ونظام الدبلجة والهوية الإسلامية.
-          files: app/build/outputs/apk/debug/*.apk
+      - name: Upload debug APK artifact
+        if: steps.keystore.outputs.available != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MuslimTube-v${{ steps.version.outputs.name }}-debug
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Create or update GitHub Release
+        if: >-
+          steps.keystore.outputs.available == 'true' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          cat > "$NOTES" <<EOF
+          ## MuslimTube (StreamFlow) $TAG — versionCode $VERSION_CODE
+
+          نسخة موقّعة بنفس مفتاح التطبيق الدائم، لذا يعمل التحديث من داخل التطبيق.
+          Signed with the persistent release keystore so the in-app updater can verify and install it.
+
+          ### أبرز التغييرات / Highlights
+          - حجب محتوى النساء والموسيقى اختيارياً في البحث والاقتراحات والموجزات والمقاطع ذات الصلة (تصفية محلية حسب العنوان والوصف واسم القناة).
+          - Optional local filters to block videos showing women and music content across search, suggestions, feeds, channels and related videos (metadata-based).
+          - تسجيل دخول حقيقي لحساب Piped وتحميل الاشتراكات والموجز.
+          - Real Piped account login, feed and subscriptions.
+          - تنزيل حقيقي داخل مساحة التطبيق الخاصة مع شريط تقدم وإدارة كاملة للتنزيلات.
+          - Real app-private downloads with live progress and management.
+          - مشغل خلفية عبر خدمة أمامية، صورة داخل صورة تلقائية، و SponsorBlock بتخطي تلقائي أو يدوي.
+          - Foreground background playback, automatic Picture-in-Picture and SponsorBlock auto-skip/manual skip.
+          - ترقية قاعدة البيانات دون فقدان البيانات، وتحقق حقيقي من توقيع وحزمة التحديثات.
+          - Non-destructive database migration and genuine updater package/signature verification.
+          - خوادم Piped افتراضية محدّثة تعمل فعلياً مع تبديل تلقائي عند التعطل.
+          - Updated working default Piped instances with automatic failover.
+
+          ### ملاحظة / Note
+          - تصفية المحتوى تعتمد على العناوين والأوصاف وأسماء القنوات فقط ولا تفحص إطارات الفيديو أو الصور المصغرة.
+          - Content filtering uses titles/descriptions/channel names only; it cannot inspect video frames or thumbnails.
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" app/build/outputs/apk/release/*.apk --clobber
+            gh release edit "$TAG" --title "MuslimTube (StreamFlow) $TAG" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" app/build/outputs/apk/release/*.apk \
+              --title "MuslimTube (StreamFlow) $TAG" \
+              --notes-file "$NOTES" \
+              --latest
+          fi

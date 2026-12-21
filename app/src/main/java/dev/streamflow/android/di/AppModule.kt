@@ -29,7 +29,6 @@ import dev.streamflow.android.data.local.dao.SubscriptionDao
 import dev.streamflow.android.data.local.dao.WatchHistoryDao
 import dev.streamflow.android.data.network.SafeDns
 import dev.streamflow.android.data.network.SafeRedirectInterceptor
-import dev.streamflow.android.utils.DynamicHostManager
 import dev.streamflow.android.utils.PreferencesManager
 import dev.streamflow.android.utils.SecureTokenStore
 import okhttp3.ConnectionSpec
@@ -74,48 +73,33 @@ object AppModule {
         return builder.build()
     }
 
-    // ── Piped API (Dynamic Host Rewriting for Instant Failover) ──────────
+    // ── Piped API (per-request validated absolute URLs via Retrofit @Url) ──
     @Provides
     @Singleton
     @Named("piped")
-    fun providePipedRetrofit(
-        baseClient: OkHttpClient,
-        hostManager: DynamicHostManager
-    ): Retrofit {
-        val pipedClient = baseClient.newBuilder()
-            .apply {
-                interceptors().add(0, hostManager.rewritePipedInterceptor())
-            }
-            .build()
-        return Retrofit.Builder()
-            .baseUrl("https://piped-placeholder.invalid/")
-            .client(pipedClient)
+    fun providePipedRetrofit(baseClient: OkHttpClient): Retrofit =
+        Retrofit.Builder()
+            .baseUrl("https://piped.invalid/")
+            .client(baseClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
-    }
 
     @Provides
     @Singleton
     fun providePipedService(@Named("piped") retrofit: Retrofit): PipedApiService =
         retrofit.create(PipedApiService::class.java)
 
-    // ── Dubbing & Translation API (Dynamic Host Rewriting) ───────────────
+    // ── Dubbing & Translation API (per-request validated absolute URLs) ──
     @Provides
     @Singleton
     @Named("dubbing")
-    fun provideDubbingRetrofit(
-        baseClient: OkHttpClient,
-        hostManager: DynamicHostManager
-    ): Retrofit {
+    fun provideDubbingRetrofit(baseClient: OkHttpClient): Retrofit {
         val dubClient = baseClient.newBuilder()
             .callTimeout(45, TimeUnit.SECONDS)
             .readTimeout(35, TimeUnit.SECONDS)
-            .apply {
-                interceptors().add(0, hostManager.rewriteDubbingInterceptor())
-            }
             .build()
         return Retrofit.Builder()
-            .baseUrl("https://dubbing-placeholder.invalid/")
+            .baseUrl("https://dubbing.invalid/")
             .client(dubClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
@@ -195,7 +179,8 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext ctx: Context): StreamFlowDatabase =
         Room.databaseBuilder(ctx, StreamFlowDatabase::class.java, "streamflow.db")
-            .fallbackToDestructiveMigration()
+            .addMigrations(StreamFlowDatabase.MIGRATION_1_2)
+            .fallbackToDestructiveMigrationOnDowngrade()
             .build()
 
     @Provides
