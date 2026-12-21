@@ -3,15 +3,22 @@ package dev.streamflow.android.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.streamflow.android.R
 import dev.streamflow.android.data.local.dao.BlockedChannelDao
 import dev.streamflow.android.data.local.dao.SearchHistoryDao
 import dev.streamflow.android.data.local.dao.WatchHistoryDao
 import dev.streamflow.android.data.local.entity.BlockedChannelEntity
+import dev.streamflow.android.data.api.IpGeolocationService
 import dev.streamflow.android.utils.AppUpdateManager
 import dev.streamflow.android.utils.AppUpdateUiState
 import dev.streamflow.android.utils.PreferencesManager
+import dev.streamflow.android.utils.RemoteModerationListManager
+import dev.streamflow.android.utils.RemoteModerationListsStatus
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import retrofit2.HttpException
+import java.io.IOException
 import javax.inject.Inject
 
 data class SettingsPrefs(
@@ -38,6 +45,11 @@ data class SettingsPrefs(
     val defaultQuality: String = "auto",
     val playbackSpeed: Float = 1.0f,
     val trendingRegion: String = "SA",
+    val autoRegionFromIp: Boolean = false,
+    val womenRemoteListUrl: String = "",
+    val musicRemoteListUrl: String = "",
+    val womenRemoteListEnabled: Boolean = false,
+    val musicRemoteListEnabled: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val username: String? = null
 )
@@ -48,11 +60,23 @@ class SettingsViewModel @Inject constructor(
     private val watchHistoryDao: WatchHistoryDao,
     private val searchHistoryDao: SearchHistoryDao,
     private val blockedChannelDao: BlockedChannelDao,
-    private val updateManager: AppUpdateManager
+    private val updateManager: AppUpdateManager,
+    private val ipGeolocationService: IpGeolocationService,
+    private val remoteModerationListManager: RemoteModerationListManager
 ) : ViewModel() {
+
+    data class RegionLookupState(
+        val isLoading: Boolean = false,
+        val countryCode: String? = null,
+        val errorResId: Int? = null
+    )
 
     private val _urlValidationError = MutableStateFlow(false)
     val urlValidationError: StateFlow<Boolean> = _urlValidationError.asStateFlow()
+    private val _regionLookup = MutableStateFlow(RegionLookupState())
+    val regionLookup: StateFlow<RegionLookupState> = _regionLookup.asStateFlow()
+    val remoteModerationStatus: StateFlow<RemoteModerationListsStatus> =
+        remoteModerationListManager.status
 
     val updateState: StateFlow<AppUpdateUiState> = updateManager.state
 
@@ -87,7 +111,12 @@ class SettingsViewModel @Inject constructor(
             prefsManager.trendingRegion,
             prefsManager.autoCheckUpdates,
             prefsManager.username,
-            prefsManager.pipedTokenInstance
+            prefsManager.pipedTokenInstance,
+            prefsManager.autoRegionFromIp,
+            prefsManager.remoteWomenListUrl,
+            prefsManager.remoteMusicListUrl,
+            prefsManager.remoteWomenListEnabled,
+            prefsManager.remoteMusicListEnabled
         )
     ) { values ->
         SettingsPrefs(
@@ -119,7 +148,12 @@ class SettingsViewModel @Inject constructor(
                 it.isNotBlank() &&
                     (values[25] as String).isNotBlank() &&
                     (values[25] as String) == (values[1] as String)
-            }
+            },
+            autoRegionFromIp = values[26] as Boolean,
+            womenRemoteListUrl = values[27] as String,
+            musicRemoteListUrl = values[28] as String,
+            womenRemoteListEnabled = values[29] as Boolean,
+            musicRemoteListEnabled = values[30] as Boolean
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsPrefs())
 
@@ -142,7 +176,41 @@ class SettingsViewModel @Inject constructor(
     fun setDubbingTargetLang(lang: String) = viewModelScope.launch { prefsManager.setDubbingTargetLang(lang) }
     fun setDefaultQuality(quality: String) = viewModelScope.launch { prefsManager.setDefaultQuality(quality) }
     fun setPlaybackSpeed(speed: Float) = viewModelScope.launch { prefsManager.setPlaybackSpeed(speed) }
-    fun setTrendingRegion(region: String) = viewModelScope.launch { prefsManager.setTrendingRegion(region) }
+    fun setTrendingRegion(region: String) = viewModelScope.launch {
+        prefsManager.setManualTrendingRegion(region)
+    }
+    fun setAutoRegionFromIp(enabled: Boolean) = viewModelScope.launch {
+        prefsManager.setAutoRegionFromIp(enabled)
+        if (enabled) detectCountryByIp()
+    }
+    fun setWomenRemoteListEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefsManager.setRemoteWomenListEnabled(enabled)
+    }
+    fun setMusicRemoteListEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefsManager.setRemoteMusicListEnabled(enabled)
+    }
+    fun refreshRemoteModerationLists() = remoteModerationListManager.enqueueRefresh(force = true)
+    fun detectCountryByIp() = viewModelScope.launch {
+        _regionLookup.value = RegionLookupState(isLoading = true)
+        try {
+            val countryCode = ipGeolocationService.getCountryByIp()
+                .countryCode
+                ?.trim()
+                ?.uppercase()
+                ?.takeIf { it.matches(Regex("^[A-Z]{2}$")) }
+                ?: throw IllegalArgumentException("Invalid country response")
+            prefsManager.setTrendingRegion(countryCode)
+            _regionLookup.value = RegionLookupState(countryCode = countryCode)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            _regionLookup.value = RegionLookupState(errorResId = R.string.region_ip_lookup_failed)
+        } catch (e: HttpException) {
+            _regionLookup.value = RegionLookupState(errorResId = R.string.region_ip_lookup_failed)
+        } catch (e: IllegalArgumentException) {
+            _regionLookup.value = RegionLookupState(errorResId = R.string.region_ip_lookup_failed)
+        }
+    }
     fun setAutoCheckUpdates(v: Boolean) = viewModelScope.launch { prefsManager.setAutoCheckUpdates(v) }
 
     fun checkForUpdatesNow() = viewModelScope.launch { updateManager.checkForUpdate(silentIfUpToDate = false) }
@@ -162,15 +230,20 @@ class SettingsViewModel @Inject constructor(
         pipedUrl: String,
         dubbingUrl: String,
         blockedKeywords: String,
+        womenListUrl: String,
+        musicListUrl: String,
         onResult: (Boolean) -> Unit
     ) {
         viewModelScope.launch {
             val pipedOk = prefsManager.setPipedInstanceUrl(pipedUrl)
             val dubOk = prefsManager.setDubbingServerUrl(dubbingUrl)
+            val womenListOk = prefsManager.setRemoteWomenListUrl(womenListUrl)
+            val musicListOk = prefsManager.setRemoteMusicListUrl(musicListUrl)
             prefsManager.setBlockedKeywords(blockedKeywords)
-            val allOk = pipedOk && dubOk
+            val allOk = pipedOk && dubOk && womenListOk && musicListOk
             _urlValidationError.value = !allOk
             onResult(allOk)
+            if (allOk) remoteModerationListManager.enqueueRefresh(force = true)
         }
     }
 

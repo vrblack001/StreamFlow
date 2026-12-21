@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -67,11 +68,16 @@ fun SettingsScreen(
     val urlError by viewModel.urlValidationError.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
     val blockedChannels by viewModel.blockedChannels.collectAsState()
+    val regionLookup by viewModel.regionLookup.collectAsState()
+    val remoteModerationStatus by viewModel.remoteModerationStatus.collectAsState()
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
 
     var pipedUrl by remember(prefs.pipedUrl) { mutableStateOf(prefs.pipedUrl) }
     var dubbingUrl by remember(prefs.dubbingServerUrl) { mutableStateOf(prefs.dubbingServerUrl) }
     var blockedKeywords by remember(prefs.blockedKeywords) { mutableStateOf(prefs.blockedKeywords) }
+    var womenRemoteListUrl by remember(prefs.womenRemoteListUrl) { mutableStateOf(prefs.womenRemoteListUrl) }
+    var musicRemoteListUrl by remember(prefs.musicRemoteListUrl) { mutableStateOf(prefs.musicRemoteListUrl) }
     var showBlockedChannelsDialog by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -87,7 +93,13 @@ fun SettingsScreen(
                     actions = {
                         TextButton(
                             onClick = {
-                                viewModel.saveAllSettings(pipedUrl, dubbingUrl, blockedKeywords) { ok ->
+                                viewModel.saveAllSettings(
+                                    pipedUrl,
+                                    dubbingUrl,
+                                    blockedKeywords,
+                                    womenRemoteListUrl,
+                                    musicRemoteListUrl
+                                ) { ok ->
                                     val msgRes = if (ok) R.string.settings_saved else R.string.error_unsafe_https_url
                                     Toast.makeText(context, context.getString(msgRes), Toast.LENGTH_SHORT).show()
                                     if (ok) navController.popBackStack()
@@ -263,6 +275,88 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
+            }
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.remote_moderation_lists_title),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            stringResource(R.string.remote_moderation_lists_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        SwitchPreference(
+                            title = stringResource(R.string.remote_women_list_enabled),
+                            subtitle = stringResource(R.string.remote_list_enabled_desc),
+                            checked = prefs.womenRemoteListEnabled,
+                            onCheckedChange = { viewModel.setWomenRemoteListEnabled(it) }
+                        )
+                        OutlinedTextField(
+                            value = womenRemoteListUrl,
+                            onValueChange = { womenRemoteListUrl = it },
+                            label = { Text(stringResource(R.string.remote_women_list_url)) },
+                            placeholder = { Text("https://example.org/women.txt") },
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 2,
+                            singleLine = false
+                        )
+                        Text(
+                            stringResource(R.string.remote_list_entries, remoteModerationStatus.women.entryCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        SwitchPreference(
+                            title = stringResource(R.string.remote_music_list_enabled),
+                            subtitle = stringResource(R.string.remote_list_enabled_desc),
+                            checked = prefs.musicRemoteListEnabled,
+                            onCheckedChange = { viewModel.setMusicRemoteListEnabled(it) }
+                        )
+                        OutlinedTextField(
+                            value = musicRemoteListUrl,
+                            onValueChange = { musicRemoteListUrl = it },
+                            label = { Text(stringResource(R.string.remote_music_list_url)) },
+                            placeholder = { Text("https://example.org/music.txt") },
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 2,
+                            singleLine = false
+                        )
+                        Text(
+                            stringResource(R.string.remote_list_entries, remoteModerationStatus.music.entryCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (remoteModerationStatus.women.hasError || remoteModerationStatus.music.hasError) {
+                            Text(
+                                stringResource(R.string.remote_list_sync_error),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.refreshRemoteModerationLists() },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !remoteModerationStatus.isRefreshing
+                        ) {
+                            if (remoteModerationStatus.isRefreshing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(stringResource(R.string.remote_list_refresh))
+                        }
+                    }
+                }
             }
             item {
                 OutlinedTextField(
@@ -455,6 +549,45 @@ fun SettingsScreen(
             }
             item {
                 SwitchPreference(
+                    title = stringResource(R.string.region_ip_title),
+                    subtitle = stringResource(R.string.region_ip_privacy),
+                    checked = prefs.autoRegionFromIp,
+                    onCheckedChange = { viewModel.setAutoRegionFromIp(it) }
+                )
+                if (prefs.autoRegionFromIp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = regionLookup.countryCode?.let {
+                                stringResource(R.string.region_ip_detected, it)
+                            } ?: stringResource(R.string.region_ip_current, prefs.trendingRegion),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (regionLookup.isLoading) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                        regionLookup.errorResId?.let { errorResId ->
+                            Text(
+                                text = stringResource(errorResId),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.detectCountryByIp() },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !regionLookup.isLoading
+                        ) {
+                            Text(stringResource(R.string.region_ip_refresh))
+                        }
+                    }
+                }
+            }
+            item {
+                SwitchPreference(
                     title = stringResource(R.string.settings_dynamic_color),
                     subtitle = stringResource(R.string.settings_dynamic_color_desc),
                     checked = prefs.dynamicColor,
@@ -585,10 +718,53 @@ fun SettingsScreen(
                     }
                 }
             }
+            item { SectionHeader(stringResource(R.string.about_app_title)) }
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.about_developer)) },
+                            supportingContent = { Text(stringResource(R.string.about_developer_name)) },
+                            leadingContent = {
+                                Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                            }
+                        )
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.about_github_account)) },
+                            supportingContent = { Text("github.com/vrblack001") },
+                            leadingContent = {
+                                Icon(Icons.Default.Code, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                            },
+                            modifier = Modifier.clickable {
+                                uriHandler.openUri("https://github.com/vrblack001")
+                            }
+                        )
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.about_repository)) },
+                            supportingContent = { Text("vrblack001/StreamFlow") },
+                            leadingContent = {
+                                Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                            },
+                            modifier = Modifier.clickable {
+                                uriHandler.openUri("https://github.com/vrblack001/StreamFlow")
+                            }
+                        )
+                    }
+                }
+            }
             item {
                 Button(
                     onClick = {
-                        viewModel.saveAllSettings(pipedUrl, dubbingUrl, blockedKeywords) { ok ->
+                        viewModel.saveAllSettings(
+                            pipedUrl,
+                            dubbingUrl,
+                            blockedKeywords,
+                            womenRemoteListUrl,
+                            musicRemoteListUrl
+                        ) { ok ->
                             val msgRes = if (ok) R.string.settings_saved else R.string.error_unsafe_https_url
                             Toast.makeText(context, context.getString(msgRes), Toast.LENGTH_SHORT).show()
                             if (ok) navController.popBackStack()

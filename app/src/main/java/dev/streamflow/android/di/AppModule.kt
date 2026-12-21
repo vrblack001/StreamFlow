@@ -7,6 +7,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.room.Room
 import dagger.Module
 import dagger.Provides
@@ -17,6 +18,7 @@ import dev.streamflow.android.BuildConfig
 import dev.streamflow.android.data.api.DeArrowService
 import dev.streamflow.android.data.api.DubbingApiService
 import dev.streamflow.android.data.api.GitHubReleaseService
+import dev.streamflow.android.data.api.IpGeolocationService
 import dev.streamflow.android.data.api.PipedApiService
 import dev.streamflow.android.data.api.ReturnYouTubeDislikeService
 import dev.streamflow.android.data.api.SponsorBlockService
@@ -174,6 +176,23 @@ object AppModule {
     fun provideGitHubReleaseService(@Named("github") retrofit: Retrofit): GitHubReleaseService =
         retrofit.create(GitHubReleaseService::class.java)
 
+    // IP-based country lookup is only called after the user enables it.
+    @Provides
+    @Singleton
+    @Named("ip-geolocation")
+    fun provideIpGeolocationRetrofit(client: OkHttpClient): Retrofit =
+        Retrofit.Builder()
+            .baseUrl("https://ipapi.co/")
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideIpGeolocationService(
+        @Named("ip-geolocation") retrofit: Retrofit
+    ): IpGeolocationService = retrofit.create(IpGeolocationService::class.java)
+
     // ── Room DB & DAOs ───────────────────────────────────────────────────
     @Provides
     @Singleton
@@ -220,10 +239,19 @@ object AppModule {
         secureTokenStore: SecureTokenStore
     ): PreferencesManager = PreferencesManager(dataStore, secureTokenStore)
 
+    @Provides
+    @Singleton
+    fun provideBandwidthMeter(@ApplicationContext ctx: Context): DefaultBandwidthMeter =
+        DefaultBandwidthMeter.Builder(ctx).build()
+
     // ── ExoPlayer (non-singleton; released when PlayerViewModel clears) ──
     @Provides
-    fun provideExoPlayer(@ApplicationContext ctx: Context): ExoPlayer =
+    fun provideExoPlayer(
+        @ApplicationContext ctx: Context,
+        bandwidthMeter: DefaultBandwidthMeter
+    ): ExoPlayer =
         ExoPlayer.Builder(ctx)
+            .setBandwidthMeter(bandwidthMeter)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)

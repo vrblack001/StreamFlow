@@ -147,8 +147,13 @@ class MainActivity : AppCompatActivity() {
         return when {
             Intent.ACTION_SEND == action && "text/plain" == intent.type ->
                 UrlSecurityValidator.sanitizeVideoId(intent.getStringExtra(Intent.EXTRA_TEXT))
-            Intent.ACTION_VIEW == action && data != null ->
-                UrlSecurityValidator.sanitizeVideoId(data.toString())
+            Intent.ACTION_VIEW == action && data != null -> {
+                if (data.scheme.equals("streamflow", ignoreCase = true)) {
+                    UrlSecurityValidator.sanitizeStreamFlowVideoLink(data.toString())
+                } else {
+                    UrlSecurityValidator.sanitizeVideoId(data.toString())
+                }
+            }
             else -> null
         }
     }

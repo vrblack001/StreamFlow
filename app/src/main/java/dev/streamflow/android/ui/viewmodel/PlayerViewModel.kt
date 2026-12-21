@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.source.SingleSampleMediaSource
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.streamflow.android.R
@@ -41,6 +42,7 @@ import dev.streamflow.android.service.PlayerService
 import dev.streamflow.android.utils.ContentModeration
 import dev.streamflow.android.utils.DownloadManager
 import dev.streamflow.android.utils.DownloadProgress
+import dev.streamflow.android.utils.AdaptiveVideoQualitySelector
 import dev.streamflow.android.utils.PlaybackSession
 import dev.streamflow.android.utils.PreferencesManager
 import dev.streamflow.android.utils.UrlSecurityValidator
@@ -103,6 +105,7 @@ class PlayerViewModel @Inject constructor(
     private val downloadManager: DownloadManager,
     private val playbackSession: PlaybackSession,
     private val okHttpClient: OkHttpClient,
+    private val bandwidthMeter: DefaultBandwidthMeter,
     val player: ExoPlayer
 ) : ViewModel() {
 
@@ -439,6 +442,7 @@ class PlayerViewModel @Inject constructor(
 
         val httpFactory = OkHttpDataSource.Factory(okHttpClient)
             .setUserAgent(USER_AGENT)
+            .setTransferListener(bandwidthMeter)
 
         // 1) Downloaded local file has priority (offline playback).
         if (localFile != null) {
@@ -475,6 +479,14 @@ class PlayerViewModel @Inject constructor(
                 DashMediaSource.Factory(httpFactory).createMediaSource(mediaItem)
             }
             stream.videoStreams.isNotEmpty() -> {
+                val automaticStream = if (requestedQuality == null) {
+                    AdaptiveVideoQualitySelector.choose(
+                        stream.videoStreams,
+                        bandwidthMeter.bitrateEstimate
+                    )
+                } else {
+                    null
+                }
                 // Prefer a muxed (video+audio) stream of the requested quality.
                 val matching = requestedQuality?.let { q ->
                     stream.videoStreams.firstOrNull {
@@ -482,7 +494,7 @@ class PlayerViewModel @Inject constructor(
                     } ?: stream.videoStreams.firstOrNull {
                         it.quality.equals(q, ignoreCase = true)
                     }
-                }
+                } ?: automaticStream
                 val chosenVideo = matching
                     ?: stream.videoStreams.firstOrNull { !it.videoOnly }
                     ?: stream.videoStreams.first()

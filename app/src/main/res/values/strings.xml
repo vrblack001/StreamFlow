@@ -200,6 +200,16 @@
     <string name="moderation_metadata_note">Note: content filtering works on titles, descriptions and channel names. It cannot visually inspect video frames or thumbnails.</string>
     <string name="settings_blocked_keywords">Blocked Keywords</string>
     <string name="settings_blocked_keywords_hint">Comma-separated keywords to hide</string>
+    <string name="remote_moderation_lists_title">Community blocklists</string>
+    <string name="remote_moderation_lists_desc">Optional HTTPS plain-text lists. Use one entry per line: keyword:term, channel:UC… or video:11-character-ID. Lists refresh at most once every 24 hours while the app is used. Do not use URLs containing credentials or query parameters.</string>
+    <string name="remote_list_enabled_desc">Apply this source in addition to the built-in list</string>
+    <string name="remote_women_list_enabled">Enable women-content list</string>
+    <string name="remote_women_list_url">Women-content list URL</string>
+    <string name="remote_music_list_enabled">Enable music-content list</string>
+    <string name="remote_music_list_url">Music-content list URL</string>
+    <string name="remote_list_entries">%1$d valid entries cached</string>
+    <string name="remote_list_sync_error">Could not update one or more lists. Previously cached data was kept.</string>
+    <string name="remote_list_refresh">Update blocklists now</string>
 
     <string name="settings_playback">Playback &amp; Gestures</string>
     <string name="settings_quality">Default Quality</string>
@@ -250,12 +260,23 @@
     <string name="region_ma">Morocco</string>
     <string name="region_us">United States</string>
     <string name="region_gb">United Kingdom</string>
+    <string name="region_ip_title">Detect content region by IP</string>
+    <string name="region_ip_privacy">Optional. ipapi.co receives your public IP for country lookup; the app does not save the IP address.</string>
+    <string name="region_ip_current">Current region: %1$s</string>
+    <string name="region_ip_detected">Detected country: %1$s</string>
+    <string name="region_ip_refresh">Detect country now</string>
+    <string name="region_ip_lookup_failed">Could not determine country. Choose a region manually or try again.</string>
 
     <string name="settings_storage">Data &amp; Sources</string>
     <string name="clear_watch_history">Clear Watch History</string>
     <string name="clear_search_history">Clear Search History</string>
     <string name="settings_about_sources">Content Attribution &amp; Privacy</string>
     <string name="settings_about_sources_desc">Streams and metadata are fetched directly from user-selected public sources or your own HTTPS dubbing server. Tokens are encrypted via Android Keystore.</string>
+    <string name="about_app_title">About StreamFlow</string>
+    <string name="about_developer">Developer</string>
+    <string name="about_developer_name">Abdullah</string>
+    <string name="about_github_account">GitHub account</string>
+    <string name="about_repository">Source repository</string>
 
     <!-- In-App Self-Updater -->
     <string name="settings_updates_title">App Updates</string>
