@@ -9,7 +9,9 @@ import coil.request.CachePolicy
 import dagger.hilt.android.HiltAndroidApp
 import dev.streamflow.android.data.network.DownloaderImpl
 import dev.streamflow.android.service.CacheCleanupWorker
+import dev.streamflow.android.utils.RemoteModerationListManager
 import org.schabi.newpipe.extractor.NewPipe
+import javax.inject.Inject
 
 /**
  * StreamFlow / MuslimTube Application class.
@@ -17,11 +19,14 @@ import org.schabi.newpipe.extractor.NewPipe
  */
 @HiltAndroidApp
 class StreamFlowApp : Application(), ImageLoaderFactory {
+    @Inject
+    lateinit var remoteModerationListManager: RemoteModerationListManager
 
     override fun onCreate() {
         super.onCreate()
         NewPipe.init(DownloaderImpl.getInstance())
         CacheCleanupWorker.schedule(this)
+        remoteModerationListManager.enqueueRefresh()
     }
 
     override fun newImageLoader(): ImageLoader {

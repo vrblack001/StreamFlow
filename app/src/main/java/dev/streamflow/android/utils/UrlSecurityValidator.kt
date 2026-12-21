@@ -4,6 +4,9 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.net.InetAddress
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 
 /**
  * Centralized URL, ID, file-path, and media-format security validator.
@@ -26,6 +29,24 @@ object UrlSecurityValidator {
         val trimmed = raw.trim()
         if (VIDEO_ID_REGEX.matches(trimmed)) return trimmed
         return extractYouTubeVideoId(trimmed)?.takeIf { VIDEO_ID_REGEX.matches(it) }
+    }
+
+    /** Extract a video ID only from the app's registered `streamflow://video?id=...` link. */
+    fun sanitizeStreamFlowVideoLink(raw: String?): String? {
+        val uri = raw?.trim()?.let { runCatching { URI(it) }.getOrNull() } ?: return null
+        if (!uri.scheme.equals("streamflow", ignoreCase = true) ||
+            !uri.host.equals("video", ignoreCase = true)
+        ) return null
+
+        val query = uri.rawQuery ?: return null
+        val encodedId = query.split('&')
+            .singleOrNull { it.substringBefore('=') == "id" }
+            ?.substringAfter('=', missingDelimiterValue = "")
+            ?: return null
+        val decodedId = runCatching {
+            URLDecoder.decode(encodedId, StandardCharsets.UTF_8.name())
+        }.getOrNull() ?: return null
+        return sanitizeVideoId(decodedId)
     }
 
     /** Extract and strictly validate a channel ID or @handle. */

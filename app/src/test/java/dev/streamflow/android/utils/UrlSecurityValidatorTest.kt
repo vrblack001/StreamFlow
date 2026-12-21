@@ -20,6 +20,22 @@ class UrlSecurityValidatorTest {
     }
 
     @Test
+    fun `custom video deep link extracts only one valid id parameter`() {
+        assertEquals(
+            "dQw4w9WgXcQ",
+            UrlSecurityValidator.sanitizeStreamFlowVideoLink("streamflow://video?id=dQw4w9WgXcQ")
+        )
+        assertNull(
+            UrlSecurityValidator.sanitizeStreamFlowVideoLink(
+                "streamflow://video?id=dQw4w9WgXcQ&id=aaaaaaaaaaa"
+            )
+        )
+        assertNull(
+            UrlSecurityValidator.sanitizeStreamFlowVideoLink("streamflow://other?id=dQw4w9WgXcQ")
+        )
+    }
+
+    @Test
     fun `channel id validation supports handles and rejects traversal`() {
         assertEquals("@handle_1", UrlSecurityValidator.sanitizeChannelId("@handle_1"))
         assertEquals(

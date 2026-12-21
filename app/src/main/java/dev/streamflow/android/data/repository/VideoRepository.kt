@@ -13,6 +13,7 @@ import dev.streamflow.android.data.network.DirectYouTubeExtractor
 import dev.streamflow.android.utils.ContentModeration
 import dev.streamflow.android.utils.DynamicHostManager
 import dev.streamflow.android.utils.PreferencesManager
+import dev.streamflow.android.utils.RemoteModerationListManager
 import dev.streamflow.android.utils.UrlSecurityValidator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +48,8 @@ class VideoRepository @Inject constructor(
     private val blockedChannelDao: BlockedChannelDao,
     private val subscriptionDao: SubscriptionDao,
     private val hostManager: DynamicHostManager,
-    private val prefs: PreferencesManager
+    private val prefs: PreferencesManager,
+    private val remoteModerationLists: RemoteModerationListManager
 ) {
 
     private fun endpoint(baseUrl: String, path: String): String =
@@ -102,6 +104,7 @@ class VideoRepository @Inject constructor(
         val blockWomen = prefs.blockWomenContent.first()
         val blockMusic = prefs.blockMusicContent.first()
         val blockedIds = blockedChannelDao.getBlockedChannelIds().first().toSet()
+        val remoteLists = remoteModerationLists.currentLists()
         val userKeywords = prefs.blockedKeywords.first()
             .split(",", "\n", "،")
             .map { ContentModeration.normalize(it) }
@@ -125,6 +128,9 @@ class VideoRepository @Inject constructor(
             if (blockWomen && ContentModeration.isWomenContent(item.title, item.shortDescription, item.uploaderName)) {
                 return@filter false
             }
+            if (remoteLists.women.matches(haystack, channelId, item.videoId) ||
+                remoteLists.music.matches(haystack, channelId, item.videoId)
+            ) return@filter false
             true
         }
     }
@@ -132,9 +138,15 @@ class VideoRepository @Inject constructor(
     private suspend fun filterSuggestions(suggestions: List<String>): List<String> {
         val blockWomen = prefs.blockWomenContent.first()
         val blockMusic = prefs.blockMusicContent.first()
-        if (!blockWomen && !blockMusic) return suggestions
+        val remoteLists = remoteModerationLists.currentLists()
+        if (!blockWomen && !blockMusic &&
+            remoteLists.women.entryCount == 0 &&
+            remoteLists.music.entryCount == 0
+        ) return suggestions
         return suggestions.filterNot { suggestion ->
-            ContentModeration.isBlockedText(suggestion, blockWomen, blockMusic)
+            ContentModeration.isBlockedText(suggestion, blockWomen, blockMusic) ||
+                remoteLists.women.matches(suggestion) ||
+                remoteLists.music.matches(suggestion)
         }
     }
 
@@ -147,7 +159,8 @@ class VideoRepository @Inject constructor(
         title: String,
         description: String,
         uploader: String,
-        channelId: String? = null
+        channelId: String? = null,
+        videoId: String? = null
     ): Boolean {
         if (channelId != null) {
             val blockedIds = blockedChannelDao.getBlockedChannelIds().first()
@@ -166,7 +179,11 @@ class VideoRepository @Inject constructor(
 
         val blockWomen = prefs.blockWomenContent.first()
         val blockMusic = prefs.blockMusicContent.first()
-        return ContentModeration.isBlockedText("$title $description $uploader", blockWomen, blockMusic)
+        val text = "$title $description $uploader"
+        if (ContentModeration.isBlockedText(text, blockWomen, blockMusic)) return true
+        val remoteLists = remoteModerationLists.currentLists()
+        return remoteLists.women.matches(text, channelId, videoId) ||
+            remoteLists.music.matches(text, channelId, videoId)
     }
 
     // ── Stream ────────────────────────────────────────────────────────────
@@ -189,7 +206,7 @@ class VideoRepository @Inject constructor(
         }
         rawResult.mapCatching { stream ->
             val channelId = UrlSecurityValidator.sanitizeChannelId(stream.uploaderUrl)
-            if (isBlockedByModeration(stream.title, stream.description, stream.uploader, channelId)) {
+            if (isBlockedByModeration(stream.title, stream.description, stream.uploader, channelId, safeId)) {
                 throw ContentBlockedException()
             }
             stream.copy(relatedStreams = filterModeration(stream.relatedStreams))

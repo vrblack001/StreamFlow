@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -51,12 +52,17 @@ class PreferencesManager @Inject constructor(
         val BLOCK_WOMEN_CONTENT   = booleanPreferencesKey("block_women_content")
         val BLOCK_MUSIC_CONTENT   = booleanPreferencesKey("block_music_content")
         val BLOCKED_KEYWORDS      = stringPreferencesKey("blocked_keywords")
+        val WOMEN_REMOTE_LIST_URL = stringPreferencesKey("women_remote_list_url")
+        val MUSIC_REMOTE_LIST_URL = stringPreferencesKey("music_remote_list_url")
+        val WOMEN_REMOTE_LIST_ENABLED = booleanPreferencesKey("women_remote_list_enabled")
+        val MUSIC_REMOTE_LIST_ENABLED = booleanPreferencesKey("music_remote_list_enabled")
 
         // UI & i18n
         val THEME_MODE            = stringPreferencesKey("theme_mode")          // dark | light | system
         val DYNAMIC_COLOR         = booleanPreferencesKey("dynamic_color")
         val LANGUAGE              = stringPreferencesKey("language")            // system | ar | en
         val TRENDING_REGION       = stringPreferencesKey("trending_region")
+        val AUTO_REGION_FROM_IP   = booleanPreferencesKey("auto_region_from_ip")
         val AUTO_CHECK_UPDATES    = booleanPreferencesKey("auto_check_updates")
 
         // Profile display name (non-secret) and the instance that issued the token
@@ -136,6 +142,18 @@ class PreferencesManager @Inject constructor(
     val blockedKeywords: Flow<String> = dataStore.data.map {
         it[BLOCKED_KEYWORDS] ?: ""
     }
+    val remoteWomenListUrl: Flow<String> = dataStore.data.map {
+        it[WOMEN_REMOTE_LIST_URL] ?: ""
+    }
+    val remoteMusicListUrl: Flow<String> = dataStore.data.map {
+        it[MUSIC_REMOTE_LIST_URL] ?: ""
+    }
+    val remoteWomenListEnabled: Flow<Boolean> = dataStore.data.map {
+        it[WOMEN_REMOTE_LIST_ENABLED] ?: false
+    }
+    val remoteMusicListEnabled: Flow<Boolean> = dataStore.data.map {
+        it[MUSIC_REMOTE_LIST_ENABLED] ?: false
+    }
     val themeMode: Flow<String> = dataStore.data.map {
         it[THEME_MODE] ?: DEFAULT_THEME_MODE
     }
@@ -147,6 +165,9 @@ class PreferencesManager @Inject constructor(
     }
     val trendingRegion: Flow<String> = dataStore.data.map {
         it[TRENDING_REGION] ?: "SA"
+    }
+    val autoRegionFromIp: Flow<Boolean> = dataStore.data.map {
+        it[AUTO_REGION_FROM_IP] ?: false
     }
     val autoCheckUpdates: Flow<Boolean> = dataStore.data.map {
         it[AUTO_CHECK_UPDATES] ?: true
@@ -237,6 +258,33 @@ class PreferencesManager @Inject constructor(
     suspend fun setBlockedKeywords(keywords: String) = dataStore.edit {
         it[BLOCKED_KEYWORDS] = keywords.take(500)
     }
+    suspend fun setRemoteWomenListUrl(url: String): Boolean =
+        saveRemoteListUrl(url, WOMEN_REMOTE_LIST_URL)
+    suspend fun setRemoteMusicListUrl(url: String): Boolean =
+        saveRemoteListUrl(url, MUSIC_REMOTE_LIST_URL)
+    private suspend fun saveRemoteListUrl(
+        rawUrl: String,
+        key: Preferences.Key<String>
+    ): Boolean {
+        val url = rawUrl.trim()
+        if (url.isBlank()) {
+            dataStore.edit { it[key] = "" }
+            return true
+        }
+        val parsed = url.takeIf { it.length <= 2048 }?.toHttpUrlOrNull() ?: return false
+        if (!UrlSecurityValidator.isSafeHttpUrlSyntax(parsed) ||
+            parsed.query != null ||
+            parsed.fragment != null
+        ) return false
+        dataStore.edit { it[key] = parsed.toString() }
+        return true
+    }
+    suspend fun setRemoteWomenListEnabled(enabled: Boolean) = dataStore.edit {
+        it[WOMEN_REMOTE_LIST_ENABLED] = enabled
+    }
+    suspend fun setRemoteMusicListEnabled(enabled: Boolean) = dataStore.edit {
+        it[MUSIC_REMOTE_LIST_ENABLED] = enabled
+    }
     suspend fun setThemeMode(value: String) = dataStore.edit {
         it[THEME_MODE] = if (value in setOf("dark", "light", "system")) value else DEFAULT_THEME_MODE
     }
@@ -247,6 +295,14 @@ class PreferencesManager @Inject constructor(
     suspend fun setTrendingRegion(value: String) = dataStore.edit {
         val clean = value.uppercase().filter { c -> c.isLetter() }.take(2).ifBlank { "SA" }
         it[TRENDING_REGION] = clean
+    }
+    suspend fun setManualTrendingRegion(value: String) = dataStore.edit {
+        val clean = value.uppercase().filter { c -> c.isLetter() }.take(2).ifBlank { "SA" }
+        it[TRENDING_REGION] = clean
+        it[AUTO_REGION_FROM_IP] = false
+    }
+    suspend fun setAutoRegionFromIp(value: Boolean) = dataStore.edit {
+        it[AUTO_REGION_FROM_IP] = value
     }
     suspend fun setAutoCheckUpdates(value: Boolean) = dataStore.edit {
         it[AUTO_CHECK_UPDATES] = value

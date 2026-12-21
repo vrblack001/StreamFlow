@@ -200,6 +200,16 @@
     <string name="moderation_metadata_note">ملاحظة: تعتمد تصفية المحتوى على العناوين والأوصاف وأسماء القنوات، ولا يمكنها فحص مشاهد الفيديو أو الصور المصغرة بصرياً.</string>
     <string name="settings_blocked_keywords">كلمات محظورة</string>
     <string name="settings_blocked_keywords_hint">أدخل كلمات مفصولة بفاصلة لإخفاء نتائجها</string>
+    <string name="remote_moderation_lists_title">قوائم حظر مجتمعية</string>
+    <string name="remote_moderation_lists_desc">قوائم نصية اختيارية عبر HTTPS. أضف عنصرًا في كل سطر: keyword:كلمة أو channel:UC… أو video:معرّف من 11 حرفًا. تُحدّث القوائم مرة كل 24 ساعة كحد أقصى أثناء استخدام التطبيق. لا تستخدم روابط تحتوي بيانات دخول أو معاملات استعلام.</string>
+    <string name="remote_list_enabled_desc">تطبيق هذا المصدر بالإضافة إلى القائمة المدمجة</string>
+    <string name="remote_women_list_enabled">تفعيل قائمة محتوى النساء</string>
+    <string name="remote_women_list_url">رابط قائمة محتوى النساء</string>
+    <string name="remote_music_list_enabled">تفعيل قائمة المحتوى الموسيقي</string>
+    <string name="remote_music_list_url">رابط قائمة المحتوى الموسيقي</string>
+    <string name="remote_list_entries">عنصر صالح محفوظ: %1$d</string>
+    <string name="remote_list_sync_error">تعذر تحديث قائمة أو أكثر. احتُفظ بالبيانات المخزنة السابقة.</string>
+    <string name="remote_list_refresh">تحديث قوائم الحظر الآن</string>
 
     <string name="settings_playback">التشغيل والإيماءات</string>
     <string name="settings_quality">الجودة الافتراضية</string>
@@ -250,6 +260,12 @@
     <string name="region_ma">المغرب</string>
     <string name="region_us">الولايات المتحدة</string>
     <string name="region_gb">المملكة المتحدة</string>
+    <string name="region_ip_title">تحديد منطقة المحتوى عبر IP</string>
+    <string name="region_ip_privacy">اختياري. ستستقبل خدمة ipapi.co عنوان IP العام لتحديد البلد، ولا يحفظ التطبيق عنوان IP.</string>
+    <string name="region_ip_current">المنطقة الحالية: %1$s</string>
+    <string name="region_ip_detected">البلد المكتشف: %1$s</string>
+    <string name="region_ip_refresh">اكتشف البلد الآن</string>
+    <string name="region_ip_lookup_failed">تعذر تحديد البلد. اختر منطقة يدويًا أو أعد المحاولة.</string>
 
     <!-- البيانات والمصادر -->
     <string name="settings_storage">البيانات والمصادر</string>
@@ -257,6 +273,11 @@
     <string name="clear_search_history">مسح سجل البحث</string>
     <string name="settings_about_sources">المصادر والخصوصية</string>
     <string name="settings_about_sources_desc">يتم جلب البث والبيانات عبر المصادر المفتوحة أو خادم الدبلجة الآمن (HTTPS) الذي يحدده المستخدم، وتُحفظ التوكنات مشفرة عبر Android Keystore.</string>
+    <string name="about_app_title">حول StreamFlow</string>
+    <string name="about_developer">المطوّر</string>
+    <string name="about_developer_name">عبد الله</string>
+    <string name="about_github_account">حساب GitHub</string>
+    <string name="about_repository">مستودع الشيفرة</string>
 
     <!-- التحديث التلقائي داخل التطبيق -->
     <string name="settings_updates_title">تحديثات التطبيق</string>
