@@ -3,7 +3,7 @@
 تطبيق يوتيوب إسلامي خفيف لأندرويد مبني بـ Kotlin و Jetpack Compose، يحترم الخصوصية ويعمل بواجهة عربية وإنجليزية مع دعم كامل للاتجاه من اليمين إلى اليسار (RTL).
 A privacy-first Islamic YouTube client for Android built with Kotlin and Jetpack Compose, with full Arabic/English UI and RTL support.
 
-> **Package:** `dev.streamflow.android` · **Min Android:** 10 (API 29) · **Target/Compile SDK:** 35
+> **Package:** `dev.streamflow.android` · **Version:** `2.3.1` · **Min Android:** 10 (API 29) · **Target/Compile SDK:** 35
 
 ---
 

@@ -98,6 +98,8 @@ class AppUpdateManager @Inject constructor(
         withContext(Dispatchers.IO) {
             runCatching { releaseService.getLatestRelease() }
                 .onSuccess { release ->
+                    cleanupUpdateCache()
+                    _state.update { it.copy(downloadedApkPath = null, downloadProgress = 0) }
                     if (release.draft || release.prerelease) {
                         _state.update {
                             it.copy(status = if (silentIfUpToDate) UpdateStatus.IDLE else UpdateStatus.UP_TO_DATE)
@@ -105,14 +107,14 @@ class AppUpdateManager @Inject constructor(
                         return@onSuccess
                     }
 
-                    val remoteVersion = normalizeSemVer(release.tagName)
-                    val currentVersion = normalizeSemVer(BuildConfig.VERSION_NAME)
+                    val remoteVersion = UpdateVersion.normalize(release.tagName)
+                    val currentVersion = UpdateVersion.normalize(BuildConfig.VERSION_NAME)
 
-                    if (compareSemVer(remoteVersion, currentVersion) > 0) {
+                    if (UpdateVersion.compare(remoteVersion, currentVersion) > 0) {
                         val asset = selectBestApkAsset(release.assets)
                         if (asset != null && isTrustedGitHubDownloadUrl(asset.downloadUrl)) {
                             val releasePage = release.htmlUrl.takeIf {
-                                UrlSecurityValidator.isSafeHttpsSyntax(it)
+                                isTrustedGitHubReleaseUrl(it)
                             } ?: RELEASES_PAGE_URL
                             _state.update {
                                 it.copy(
@@ -354,6 +356,23 @@ class AppUpdateManager @Inject constructor(
             host.endsWith(".githubusercontent.com")
     }
 
+    private fun isTrustedGitHubReleaseUrl(rawUrl: String): Boolean {
+        val parsed = rawUrl.toHttpUrlOrNull() ?: return false
+        return UrlSecurityValidator.isSafeHttpUrlSyntax(parsed) &&
+            parsed.host.lowercase() == "github.com" &&
+            parsed.encodedPath.startsWith("/vrblack001/StreamFlow/")
+    }
+
+    private fun cleanupUpdateCache() {
+        val updatesDir = File(context.cacheDir, "app_updates")
+        if (!updatesDir.exists()) return
+        updatesDir.listFiles()?.forEach { file ->
+            if (file.extension == "part" || file.extension == "apk") {
+                file.delete()
+            }
+        }
+    }
+
     private fun isValidApkArchive(file: File, expectedSize: Long): Boolean {
         if (!file.exists() || file.length() < 1_000_000L || file.length() > MAX_APK_BYTES) return false
         if (expectedSize > 0 && file.length() != expectedSize) return false
@@ -386,16 +405,16 @@ class AppUpdateManager @Inject constructor(
                 PackageManager.GET_SIGNING_CERTIFICATES
             ) ?: return false
             if (archiveInfo.packageName != context.packageName) return false
-            val ownDigest = signerDigest(ownInfo) ?: return false
-            val archiveDigest = signerDigest(archiveInfo) ?: return false
-            ownDigest == archiveDigest
+            val ownDigests = signerDigests(ownInfo) ?: return false
+            val archiveDigests = signerDigests(archiveInfo) ?: return false
+            ownDigests.intersect(archiveDigests).isNotEmpty()
         } catch (_: Exception) {
             false
         }
     }
 
     @Suppress("DEPRECATION")
-    private fun signerDigest(info: android.content.pm.PackageInfo): String? {
+    private fun signerDigests(info: android.content.pm.PackageInfo): Set<String>? {
         val signers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val signingInfo = info.signingInfo ?: return null
             if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners
@@ -403,25 +422,12 @@ class AppUpdateManager @Inject constructor(
         } else {
             info.signatures
         }
-        val cert = signers?.firstOrNull()?.toByteArray() ?: return null
-        return MessageDigest.getInstance("SHA-256")
-            .digest(cert)
-            .joinToString("") { "%02x".format(it) }
-    }
-
-    private fun normalizeSemVer(raw: String): String =
-        raw.trim().removePrefix("v").removePrefix("V").substringBefore("-")
-
-    private fun compareSemVer(a: String, b: String): Int {
-        val partsA = a.split(".").map { it.toIntOrNull() ?: 0 }
-        val partsB = b.split(".").map { it.toIntOrNull() ?: 0 }
-        val maxLen = maxOf(partsA.size, partsB.size)
-        for (i in 0 until maxLen) {
-            val va = partsA.getOrElse(i) { 0 }
-            val vb = partsB.getOrElse(i) { 0 }
-            if (va != vb) return va.compareTo(vb)
-        }
-        return 0
+        val digests = signers?.map { signer ->
+            MessageDigest.getInstance("SHA-256")
+                .digest(signer.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+        }?.toSet().orEmpty()
+        return digests.takeIf { it.isNotEmpty() }
     }
 
     private object ManualInstallRequired
